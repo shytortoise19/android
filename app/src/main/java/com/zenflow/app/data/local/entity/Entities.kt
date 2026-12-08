@@ -1,0 +1,222 @@
+package com.zenflow.app.data.local.entity
+
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "habits")
+data class HabitEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val icon: String,
+    val colorHex: String,
+    val createdAt: String,
+    val isArchived: Boolean = false
+)
+
+@Entity(
+    tableName = "habit_completions",
+    primaryKeys = ["habitId", "dateIso"],
+    foreignKeys = [
+        ForeignKey(
+            entity = HabitEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["habitId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("dateIso")]
+)
+data class HabitCompletionEntity(
+    val habitId: String,
+    val dateIso: String
+)
+
+@Entity(
+    tableName = "daily_goals",
+    indices = [Index("dateIso")]
+)
+data class DailyGoalEntity(
+    @PrimaryKey val id: String,
+    val dateIso: String,
+    val text: String,
+    val priority: String,
+    val completed: Boolean,
+    val createdAtMillis: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "major_todos")
+data class MajorTodoEntity(
+    @PrimaryKey val id: String,
+    val text: String,
+    val priority: String,
+    val dueDateIso: String,
+    val category: String,
+    val completed: Boolean,
+    val createdAtIso: String
+)
+
+@Entity(tableName = "routine_steps")
+data class RoutineStepEntity(
+    @PrimaryKey val id: String,
+    val period: String, // "morning" | "night"
+    val title: String,
+    val icon: String,
+    val sortOrder: Int = 0
+)
+
+@Entity(
+    tableName = "routine_completions",
+    primaryKeys = ["stepId", "dateIso"],
+    foreignKeys = [
+        ForeignKey(
+            entity = RoutineStepEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["stepId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("dateIso")]
+)
+data class RoutineCompletionEntity(
+    val stepId: String,
+    val dateIso: String
+)
+
+@Entity(tableName = "study_topics")
+data class StudyTopicEntity(
+    @PrimaryKey val id: String,
+    val topic: String,
+    val subject: String,
+    val status: String, // "not_started" | "in_progress" | "mastered"
+    val notes: String = "",
+    val lastStudiedIso: String,
+    val createdAtIso: String,
+    val updatedAtMillis: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "study_sessions",
+    foreignKeys = [
+        ForeignKey(
+            entity = StudyTopicEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["topicId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("topicId"), Index("dateIso")]
+)
+data class StudySessionEntity(
+    @PrimaryKey val id: String,
+    val topicId: String,
+    val dateIso: String,
+    val startTime: String = "",
+    val durationMinutes: Int,
+    val summary: String = "",
+    val notes: String = "",
+    val createdAtMillis: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "topic_notes",
+    foreignKeys = [
+        ForeignKey(
+            entity = StudyTopicEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["topicId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("topicId")]
+)
+data class TopicNoteEntity(
+    @PrimaryKey val id: String,
+    val topicId: String,
+    val title: String,
+    val content: String,
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    val updatedAtMillis: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "study_resources",
+    foreignKeys = [
+        ForeignKey(
+            entity = StudyTopicEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["topicId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("topicId")]
+)
+data class StudyResourceEntity(
+    @PrimaryKey val id: String,
+    val topicId: String,
+    val title: String,
+    val url: String,
+    val resourceType: String, // Documentation, Article, Video, PDF, Book, Other
+    val description: String = "",
+    val createdAtIso: String
+)
+
+@Entity(
+    tableName = "journal_entries",
+    indices = [Index("dateIso")]
+)
+data class JournalEntryEntity(
+    @PrimaryKey val id: String,
+    val dateIso: String,
+    val mood: Int, // 1..5
+    val content: String,
+    val gratitude: String,
+    val productivityLevel: Int = 5, // 1..10
+    val dayRating: Int = 3, // 1..5
+    val win: String = "",
+    val happyMoment: String = "",
+    val improve: String = "",
+    val tomorrowPriority: String = "",
+    val updatedAtMillis: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "pomodoro_sessions",
+    indices = [Index("dateIso")]
+)
+data class PomodoroSessionEntity(
+    @PrimaryKey val id: String,
+    val dateIso: String,
+    val durationMinutes: Int,
+    val label: String,
+    val completedAtLabel: String,
+    val isStudyTagged: Boolean = false,
+    val studyTopicId: String? = null,
+    val completedAtMillis: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "time_blocks",
+    indices = [Index("dateIso")]
+)
+data class TimeBlockEntity(
+    @PrimaryKey val id: String,
+    val dateIso: String,
+    val startTime: String, // HH:mm
+    val endTime: String,   // HH:mm
+    val title: String,
+    val colorHex: String = "#1B4D42",
+    val completed: Boolean = false,
+    val createdAtMillis: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "reminders")
+data class ReminderEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val timeLabel: String, // HH:mm
+    val repeatDaily: Boolean = true,
+    val enabled: Boolean = true,
+    val createdAtMillis: Long = System.currentTimeMillis()
+)
