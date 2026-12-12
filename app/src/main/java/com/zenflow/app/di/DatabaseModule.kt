@@ -77,8 +77,7 @@ object DatabaseModule {
                     timeLabel TEXT NOT NULL,
                     repeatDaily INTEGER NOT NULL,
                     enabled INTEGER NOT NULL,
-                    createdAtMillis INTEGER NOT NULL,
-                    PRIMARY KEY(id)
+                    createdAtMillis INTEGER NOT NULL
                 )
                 """.trimIndent()
             )
