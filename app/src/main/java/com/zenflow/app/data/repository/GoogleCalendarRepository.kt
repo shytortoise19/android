@@ -1,6 +1,7 @@
 package com.zenflow.app.data.repository
 
 import kotlinx.coroutines.Dispatchers
+import javax.inject.Inject
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.IOException
@@ -22,7 +23,7 @@ data class GoogleCalendarEvent(
     val htmlLink: String?
 )
 
-class GoogleCalendarRepository {
+class GoogleCalendarRepository @Inject constructor() {
 
     suspend fun getEvents(accessToken: String, dateIso: String): List<GoogleCalendarEvent> =
         withContext(Dispatchers.IO) {
