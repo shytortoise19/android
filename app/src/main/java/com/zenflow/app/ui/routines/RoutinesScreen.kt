@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zenflow.app.ui.theme.ZenCard
+import com.zenflow.app.ui.theme.ZenDeleteButton
 import com.zenflow.app.ui.theme.ZenOlive
 import com.zenflow.app.ui.theme.ZenRose
 import com.zenflow.app.ui.theme.ZenSurfaceVariant
@@ -196,15 +197,16 @@ fun RoutinesScreen(viewModel: RoutinesViewModel = hiltViewModel()) {
                         }) {
                             Icon(Icons.Default.Edit, contentDescription = "Edit step")
                         }
-                        IconButton(onClick = {
+                        ZenDeleteButton(
+    contentDescription = "Delete step",
+    onConfirm = {
                             if (editingId == item.step.id) {
                                 editingId = null
                                 title = ""
                             }
                             viewModel.deleteStep(item.step.id)
-                        }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Delete step", tint = ZenRose)
                         }
+)
                     }
                 }
             }

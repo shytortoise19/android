@@ -62,6 +62,7 @@ import com.zenflow.app.domain.study.HeatmapMode
 import com.zenflow.app.domain.study.StudyActivityCalculator
 import com.zenflow.app.ui.theme.ZenBorder
 import com.zenflow.app.ui.theme.ZenCard
+import com.zenflow.app.ui.theme.ZenDeleteButton
 import com.zenflow.app.ui.theme.ZenForest
 import com.zenflow.app.ui.theme.ZenGold
 import com.zenflow.app.ui.theme.ZenOlive
@@ -592,12 +593,13 @@ fun StudyScreen(
                         }) {
                             Icon(Icons.Default.Edit, contentDescription = "Edit topic")
                         }
-                        IconButton(onClick = {
+                        ZenDeleteButton(
+    contentDescription = "Delete topic",
+    onConfirm = {
                             if (editingTopicId == item.id) resetTopicForm()
                             viewModel.deleteTopic(item.id)
-                        }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Delete topic", tint = ZenRose)
                         }
+)
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(

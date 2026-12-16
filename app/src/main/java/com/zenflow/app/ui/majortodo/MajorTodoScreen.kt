@@ -67,6 +67,7 @@ import com.zenflow.app.core.util.DateUtils
 import com.zenflow.app.ui.theme.ZenBackground
 import com.zenflow.app.ui.theme.ZenBorder
 import com.zenflow.app.ui.theme.ZenCard
+import com.zenflow.app.ui.theme.ZenDeleteButton
 import com.zenflow.app.ui.theme.ZenForest
 import com.zenflow.app.ui.theme.ZenOlive
 import com.zenflow.app.ui.theme.ZenRose
@@ -390,9 +391,10 @@ fun MajorTodoScreen(viewModel: MajorTodoViewModel = hiltViewModel()) {
                                                 color = if (goal.completed) ZenTextMuted else MaterialTheme.colorScheme.onSurface,
                                                 modifier = Modifier.weight(1f)
                                             )
-                                            IconButton(onClick = { viewModel.deleteDailyGoal(goal.id) }) {
-                                                Icon(Icons.Default.Delete, contentDescription = "Delete", tint = ZenRose)
-                                            }
+                                            ZenDeleteButton(
+    contentDescription = "Delete",
+    onConfirm = { viewModel.deleteDailyGoal(goal.id) }
+)
                                         }
                                         if (idx < state.dailyGoals.lastIndex) HorizontalDivider(color = ZenBorder)
                                     }
@@ -432,9 +434,10 @@ fun MajorTodoScreen(viewModel: MajorTodoViewModel = hiltViewModel()) {
                                                 )
                                             }
                                         }
-                                        IconButton(onClick = { viewModel.deleteTodo(todo.id) }) {
-                                            Icon(Icons.Default.Delete, contentDescription = "Delete", tint = ZenRose)
-                                        }
+                                        ZenDeleteButton(
+    contentDescription = "Delete",
+    onConfirm = { viewModel.deleteTodo(todo.id) }
+)
                                     }
                                     if (idx < state.scopedTodos.lastIndex) HorizontalDivider(color = ZenBorder)
                                 }
@@ -467,9 +470,10 @@ fun MajorTodoScreen(viewModel: MajorTodoViewModel = hiltViewModel()) {
                                         checked = rem.enabled,
                                         onCheckedChange = { viewModel.toggleReminder(rem) }
                                     )
-                                    IconButton(onClick = { viewModel.deleteReminder(rem.id) }) {
-                                        Icon(Icons.Default.Delete, contentDescription = "Delete reminder", tint = ZenRose)
-                                    }
+                                    ZenDeleteButton(
+    contentDescription = "Delete reminder",
+    onConfirm = { viewModel.deleteReminder(rem.id) }
+)
                                 }
                             }
                         }
