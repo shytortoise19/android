@@ -3,22 +3,22 @@ package com.zenflow.app.ui.navigation
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.WindowInsets
+import com.zenflow.app.ui.theme.ZenTextPrimary
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.EventNote
+import androidx.compose.material.icons.automirrored.filled.EventNote
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
@@ -27,9 +27,7 @@ import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -38,8 +36,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,7 +62,6 @@ import com.zenflow.app.ui.theme.ZenBackground
 import com.zenflow.app.ui.theme.ZenForest
 import com.zenflow.app.ui.theme.ZenSurface
 import com.zenflow.app.ui.theme.ZenSurfaceVariant
-import com.zenflow.app.ui.theme.ZenTextMuted
 
 enum class ZenFlowRoute(
     val route: String,
@@ -75,7 +70,7 @@ enum class ZenFlowRoute(
     val shortLabel: String = label
 ) {
     DASHBOARD("dashboard", "Dashboard", Icons.Default.Dashboard, shortLabel = "Home"),
-    PLANNER("planner", "Daily Planner", Icons.Default.EventNote, shortLabel = "Planner"),
+    PLANNER("planner", "Daily Planner", Icons.AutoMirrored.Filled.EventNote, shortLabel = "Planner"),
     HABITS("habits", "Habits", Icons.Default.CheckCircle),
     JOURNAL("journal", "Journal", Icons.Default.Star),
     STUDY("study", "Study Tracker", Icons.Default.School, shortLabel = "Study"),
@@ -89,8 +84,7 @@ private val BOTTOM_BAR_ROUTES = listOf(
     ZenFlowRoute.DASHBOARD,
     ZenFlowRoute.PLANNER,
     ZenFlowRoute.STUDY,
-    ZenFlowRoute.HABITS,
-    ZenFlowRoute.JOURNAL
+    ZenFlowRoute.ANALYTICS
 )
 
 private const val TOPIC_DETAIL_ROUTE = "topic_detail/{topicId}"
@@ -99,7 +93,6 @@ private const val TOPIC_DETAIL_ROUTE = "topic_detail/{topicId}"
 @Composable
 fun ZenFlowApp(onLockNow: () -> Unit) {
     val navController = rememberNavController()
-    var showMore by remember { mutableStateOf(false) }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val currentRoute = ZenFlowRoute.entries.firstOrNull { it.route == currentDestination?.route }
@@ -118,25 +111,6 @@ fun ZenFlowApp(onLockNow: () -> Unit) {
             popUpTo(navController.graph.findStartDestination().id) { saveState = true }
             launchSingleTop = true
             restoreState = true
-        }
-    }
-
-    if (showMore) {
-        ModalBottomSheet(onDismissRequest = { showMore = false }, containerColor = ZenSurface) {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                ZenFlowRoute.entries.filter {
-                    it == ZenFlowRoute.SETTINGS || it == ZenFlowRoute.ANALYTICS
-                }.forEach { dest ->
-                    ListItem(
-                        headlineContent = { Text(dest.label) },
-                        leadingContent = { Icon(dest.icon, contentDescription = null, tint = ZenForest) },
-                        modifier = Modifier.fillMaxWidth().clickable {
-                            showMore = false
-                            if (currentRoute != dest) navigateTo(dest)
-                        }
-                    )
-                }
-            }
         }
     }
 
@@ -173,7 +147,12 @@ fun ZenFlowApp(onLockNow: () -> Unit) {
         },
         bottomBar = {
             if (!hideBottomBar) {
-                NavigationBar(containerColor = ZenSurface) {
+                NavigationBar(
+                    modifier = Modifier.navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp)
+                        .clip(RoundedCornerShape(40.dp)),
+                    containerColor = ZenTextPrimary,
+                    windowInsets = WindowInsets(0, 0, 0, 0)
+                ) {
                     BOTTOM_BAR_ROUTES.forEach { dest ->
                         val selected = currentRoute == dest
                         NavigationBarItem(
@@ -183,10 +162,10 @@ fun ZenFlowApp(onLockNow: () -> Unit) {
                             label = { Text(dest.shortLabel, maxLines = 1) },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = ZenForest,
-                                selectedTextColor = ZenForest,
+                                selectedTextColor = ZenSurface,
                                 indicatorColor = ZenSurfaceVariant,
-                                unselectedIconColor = ZenTextMuted,
-                                unselectedTextColor = ZenTextMuted
+                                unselectedIconColor = ZenSurfaceVariant,
+                                unselectedTextColor = ZenSurfaceVariant
                             )
                         )
                     }
@@ -198,7 +177,6 @@ fun ZenFlowApp(onLockNow: () -> Unit) {
             navController = navController,
             modifier = Modifier.padding(innerPadding),
             onNavigate = ::navigateTo,
-            profile = { showMore = true },
             onLockNow = onLockNow
         )
     }
@@ -209,7 +187,6 @@ private fun ZenFlowNavHost(
     navController: NavHostController,
     modifier: Modifier,
     onNavigate: (ZenFlowRoute) -> Unit,
-    profile: () -> Unit,
     onLockNow: () -> Unit
 ) {
     val notebook = androidx.hilt.navigation.compose.hiltViewModel<com.zenflow.app.ui.dashboard.DashboardViewModel>()
@@ -224,10 +201,12 @@ private fun ZenFlowNavHost(
         exitTransition = { fadeOut(animationSpec = tween(450)) }
     ) {
         composable(ZenFlowRoute.DASHBOARD.route) {
-            DashboardScreen(notebook, habits, studyActions = { evening ->
-                com.zenflow.app.ui.study.StudyActions(coach, timer, compact = true,
-                    openTimer = { onNavigate(ZenFlowRoute.POMODORO) }, evening = evening)
-            }, profile = profile, journal = { onNavigate(ZenFlowRoute.JOURNAL) })
+            DashboardScreen(notebook, habits, timer,
+                focus = { onNavigate(ZenFlowRoute.POMODORO) },
+                settings = { onNavigate(ZenFlowRoute.SETTINGS) },
+                openHabits = { onNavigate(ZenFlowRoute.HABITS) },
+                planner = { onNavigate(ZenFlowRoute.PLANNER) },
+                journal = { navController.navigate(ZenFlowRoute.JOURNAL.route) })
         }
         composable(ZenFlowRoute.PLANNER.route) { DailyPlannerScreen() }
         composable(ZenFlowRoute.HABITS.route) {
@@ -238,7 +217,7 @@ private fun ZenFlowNavHost(
         composable(ZenFlowRoute.STUDY.route) {
             StudyScreen(
                 studyActions = { insights ->
-                    com.zenflow.app.ui.study.StudyActions(coach, timer, compact = false, insights = insights,
+                    com.zenflow.app.ui.study.StudyActions(coach, timer, insights = insights,
                         openTimer = { onNavigate(ZenFlowRoute.POMODORO) })
                 },
                 onOpenTopicDetail = { topicId ->

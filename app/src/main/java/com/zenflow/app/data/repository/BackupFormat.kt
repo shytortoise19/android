@@ -18,6 +18,7 @@ data class ZenFlowBackupDto(
     val studySessions: List<StudySessionBackupDto> = emptyList(),
     val topicNotes: List<TopicNoteBackupDto> = emptyList(),
     val studyResources: List<StudyResourceBackupDto> = emptyList(),
+    val water: Map<String, Int> = emptyMap(),
     val journal: List<JournalBackupDto> = emptyList(),
     val pomodoro: List<PomodoroBackupDto> = emptyList()
 )
@@ -161,12 +162,17 @@ object BackupFormat {
     fun validate(raw: String, allowEmpty: Boolean = false): ZenFlowBackupDto {
         val keys = json.parseToJsonElement(raw).jsonObject.keys
         val dto = json.decodeFromString<ZenFlowBackupDto>(raw)
-        require(dto.schemaVersion in 1..4)
+        require(dto.schemaVersion in 1..5)
         require(keys.containsAll(listOf("habits", "goals", "majorTodos", "routines", "studyTopics",
             "studySessions", "topicNotes", "studyResources", "journal", "pomodoro")))
         if (dto.schemaVersion >= 3) require("studyRecords" in keys)
         if (dto.schemaVersion >= 4) require(keys.containsAll(listOf("timeBlocks", "reminders")))
-        val groups = listOf(dto.habits.map { it.id }, dto.goals.map { it.id }, dto.majorTodos.map { it.id },
+        if (dto.schemaVersion >= 5) require("water" in keys) else require(dto.water.isEmpty())
+        dto.water.forEach { (day, count) ->
+            java.time.LocalDate.parse(day)
+            require(count >= 0)
+        }
+        val groups = listOf(dto.water.keys.toList(), dto.habits.map { it.id }, dto.goals.map { it.id }, dto.majorTodos.map { it.id },
             (dto.routines.morning + dto.routines.night).map { it.id }, dto.studyTopics.map { it.id },
             dto.studySessions.map { it.id }, dto.topicNotes.map { it.id }, dto.studyResources.map { it.id },
             dto.journal.map { it.id }, dto.pomodoro.map { it.id }, dto.studyRecords.map { it.id },

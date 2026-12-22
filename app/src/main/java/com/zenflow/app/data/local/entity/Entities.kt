@@ -232,3 +232,6 @@ data class StudyRecord(
     val topicId: String,
     val value: String
 )
+
+@Entity(tableName = "water_log")
+data class WaterLog(@PrimaryKey val dateIso: String, val glasses: Int)

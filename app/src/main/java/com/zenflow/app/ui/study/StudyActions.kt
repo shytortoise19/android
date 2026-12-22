@@ -22,9 +22,7 @@ import java.time.LocalDate
 fun StudyActions(
     coach: StudyPlanViewModel,
     timer: FocusEngine,
-    compact: Boolean,
     openTimer: () -> Unit,
-    evening: Boolean = false,
     insights: Boolean = false
 ) {
     val log by coach.log.collectAsStateWithLifecycle()
@@ -34,10 +32,9 @@ fun StudyActions(
     val plan = remember(log, day) { log.plan(day) }
     val due = remember(log, day) { log.revisions(day) }
     val next = plan.firstOrNull { it.done < it.goal }?.topic
-        ?: if (compact) null else due.firstOrNull()?.topic ?: log.topics.firstOrNull { it.status != "mastered" }
+        ?: due.firstOrNull()?.topic ?: log.topics.firstOrNull { it.status != "mastered" }
     val busy = timerState.phase != PomodoroPhase.IDLE
     var dialog by rememberSaveable { mutableStateOf("") }
-    if (evening && !busy) return
 
     if (insights) {
         val week = remember(log, day) { log.review(day) }
@@ -56,16 +53,16 @@ fun StudyActions(
             }
             Button(onClick = { timer.startStudy(next, false); openTimer() },
                 modifier = Modifier.fillMaxWidth()) { Text("Start · 25 min") }
-            if (!compact) OutlinedButton(onClick = { timer.startStudy(next, true); openTimer() },
+            OutlinedButton(onClick = { timer.startStudy(next, true); openTimer() },
                 modifier = Modifier.fillMaxWidth()) { Text("Just do 2 minutes") }
         } else {
             Text("Choose a subject and how many 25-minute sessions to aim for.")
         }
-        if (!compact || (next == null && !busy)) TextButton(onClick = { dialog = "plan" }) {
-            Text(if (compact) "Plan a session" else "Study plan")
+        TextButton(onClick = { dialog = "plan" }) {
+            Text("Study plan")
         }
-        if (!compact && !busy) TextButton(onClick = openTimer) { Text("Free focus") }
-        if (!compact && due.isNotEmpty()) {
+        if (!busy) TextButton(onClick = openTimer) { Text("Free focus") }
+        if (due.isNotEmpty()) {
             TextButton(onClick = { dialog = "revision" }) {
                 Text("Review due · ${due.first().topic.title()}" + if (due.size > 1) " +${due.size - 1}" else "")
             }

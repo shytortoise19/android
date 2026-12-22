@@ -40,11 +40,12 @@ import com.zenflow.app.data.local.entity.TopicNoteEntity
         TopicNoteEntity::class,
         StudyResourceEntity::class,
         JournalEntryEntity::class,
+        com.zenflow.app.data.local.entity.WaterLog::class,
         PomodoroSessionEntity::class,
         TimeBlockEntity::class,
         ReminderEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class ZenFlowDatabase : RoomDatabase() {

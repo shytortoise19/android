@@ -27,26 +27,61 @@ data class Notebook(
 @HiltViewModel
 class DashboardViewModel @Inject constructor(
     backups: com.zenflow.app.data.repository.BackupRepository,
+    private val habitDao: HabitDao,
+    private val todos: MajorTodoDao,
     private val goals: GoalDao,
     private val journal: JournalDao,
     private val quotes: DailyQuoteService,
     private val preferences: UserPreferencesRepository
 ) : ViewModel() {
+    val selectedDate = androidx.compose.runtime.mutableStateOf<String?>(null)
     val page = combine(localMinutes, preferences.bedtimeMinutesOfDay, goals.observeAllGoals(),
         journal.observeAllEntries()) { now, bed, tasks, entries ->
         val date = now.toLocalDate().toString()
         Notebook(date, inJournalWindow(now.hour * 60 + now.minute, bed),
-            tasks.filter { it.dateIso == date }.take(3), entries)
+            tasks, entries)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(0, 0), null)
 
-    val affirmation = MutableStateFlow("")
-    fun loadAffirmation(day: String) {
-        viewModelScope.launch {
-            val item = preferences.getCachedAffirmation(day) ?: quotes.fetchDailyAffirmation().also {
-                preferences.cacheAffirmation(day, it)
-            }
-            affirmation.value = item.text
+    val name = preferences.userName
+    val water = journal.observeWater()
+    val major = todos.observeAllTodos()
+    val completions = habitDao.observeAllCompletions()
+    val greeting = localMinutes.map {
+        when (it.hour) {
+            in 5..11 -> "Good morning"
+            in 12..17 -> "Good afternoon"
+            else -> "Good evening"
         }
+    }.distinctUntilChanged()
+
+    val affirmation = MutableStateFlow("")
+    val word = MutableStateFlow<com.zenflow.app.core.network.WordOfTheDay?>(null)
+
+    init {
+        viewModelScope.launch {
+            localDates.collectLatest { day ->
+                affirmation.value = ""
+                word.value = null
+                kotlinx.coroutines.coroutineScope {
+                    launch {
+                        affirmation.value = (preferences.getCachedAffirmation(day)
+                            ?: quotes.fetchDailyAffirmation().also { preferences.cacheAffirmation(day, it) }).text
+                    }
+                    launch {
+                        word.value = preferences.getCachedWordOfTheDay(day)
+                            ?: quotes.fetchWordOfTheDay().also { preferences.cacheWordOfTheDay(day, it) }
+                    }
+                }
+            }
+        }
+    }
+
+    fun water(day: String, delta: Int) {
+        viewModelScope.launch { journal.changeWater(day, delta) }
+    }
+
+    fun tick(todo: MajorTodoEntity) {
+        viewModelScope.launch { todos.upsertTodo(todo.copy(completed = !todo.completed)) }
     }
 
     fun writeGoal(day: String, old: DailyGoalEntity?, text: String) {

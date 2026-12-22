@@ -4,11 +4,14 @@ Use a spare Android device or emulator with a fresh app profile. If Android repo
 
 ## Everyday use
 
-1. Add a topic and plan three blocks in Study. Open Home and tap Start. Check the subject and ensure there is only one timer. Pause from the notification, switch tabs and resume. Allow notifications when prompted, or enable them in Android settings.
-2. Add a priority on the third empty line. Check that it appears only once. Tick it in Planner and verify Home reflects the change. In Upcoming, compare a dated task with an undated one.
+1. Add a topic and plan three blocks in Study. Tap Start in Study. Check the subject and ensure there is only one timer. Pause from the notification, switch tabs and resume. Allow notifications when prompted, or enable them in Android settings.
+2. Use Major to-do → Add task on Home. Check that it appears only once. Tick it in Planner and verify Home reflects the change. In Upcoming, compare a dated task with an undated one.
 3. Create a tagged habit due today and one for tomorrow. Home should show only today's habit. Tap to complete and undo. Check the same status in Habits and use All to see both.
-4. Set bedtime to an hour from now. Check Evening, mood, optional affirmation, Journal, the active timer and Back to Today. Save a journal entry and reopen it. Across midnight, confirm yesterday retains its text and today's page is separate.
+4. Set bedtime to an hour from now. Check the evening Journal link, mood and active timer. Save a journal entry and reopen it. Across midnight, confirm yesterday retains its text and today's page is separate.
 5. Start a two-minute study session. Lock the phone, reopen after completion and check Study history for a single entry and no full block credit. Repeat with a paused timer and a process restart. For an interrupted running timer, reopen after its deadline and verify the entry stays unique after another restart.
+6. Open Focus Session on Home. Verify it waits for Start, allows duration changes and stops immediately without asking for a reason. Confirm that returning from Home to a running timer keeps its countdown.
+7. Add two glasses, remove one and check yesterday’s water count is independent. Tap the date to return to today. Reopen the app and verify the count. Confirm logging water alone creates no mood entry. Try large text and check the cards stack on narrow screens.
+8. Upgrade a disposable version 6 database. Confirm earlier records survive and water starts at zero. Include water when testing restore.
 
 ## Restore on disposable data only
 

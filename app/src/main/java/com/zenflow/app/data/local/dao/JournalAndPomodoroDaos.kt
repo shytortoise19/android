@@ -1,5 +1,6 @@
 package com.zenflow.app.data.local.dao
 
+import com.zenflow.app.data.local.entity.WaterLog
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
@@ -10,6 +11,26 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface JournalDao {
+    @Query("SELECT * FROM water_log")
+    fun observeWater(): Flow<List<WaterLog>>
+
+    @Query("SELECT * FROM water_log")
+    suspend fun allWater(): List<WaterLog>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveWater(row: WaterLog)
+
+    @Query("DELETE FROM water_log")
+    suspend fun clearWater()
+
+    @Query("SELECT glasses FROM water_log WHERE dateIso = :day")
+    suspend fun glasses(day: String): Int?
+
+    @androidx.room.Transaction
+    suspend fun changeWater(day: String, delta: Int) {
+        saveWater(WaterLog(day, ((glasses(day) ?: 0) + delta).coerceAtLeast(0)))
+    }
+
     @Query("SELECT * FROM journal_entries ORDER BY dateIso DESC, updatedAtMillis DESC")
     fun observeAllEntries(): Flow<List<JournalEntryEntity>>
 

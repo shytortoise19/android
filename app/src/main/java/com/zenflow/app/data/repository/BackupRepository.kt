@@ -61,7 +61,8 @@ class BackupRepository @Inject constructor(
         val pomodoro = database.pomodoroDao().getAllSessionsOnce()
 
         val dto = ZenFlowBackupDto(
-            schemaVersion = 4,
+            schemaVersion = 5,
+            water = database.journalDao().allWater().associate { it.dateIso to it.glasses },
             timeBlocks = database.timeBlockDao().all().map {
                 BlockDto(it.id, it.dateIso, it.startTime, it.endTime, it.title, it.colorHex, it.completed, it.createdAtMillis)
             },
@@ -201,7 +202,7 @@ class BackupRepository @Inject constructor(
         val dto = BackupFormat.validate(raw)
         val legacy = if (dto.schemaVersion < 4) " Older format. Existing time blocks and reminders will stay." else ""
         return "Replace local data with ${dto.habits.size} habits, ${dto.goals.size + dto.majorTodos.size} tasks, " +
-            "${dto.journal.size} journal entries, ${dto.studySessions.size} study sessions, " +
+            "${dto.journal.size} journal entries, ${dto.water.size} water logs, ${dto.studySessions.size} study sessions, " +
             "${dto.timeBlocks.size} blocks and ${dto.reminders.size} reminders? A private recovery copy will be saved.$legacy"
     }
 
@@ -212,6 +213,12 @@ class BackupRepository @Inject constructor(
             val before = snapshot()
             BackupFormat.validate(before, allowEmpty = true)
             saveRecovery(before)
+            if (dto.schemaVersion >= 5) {
+                database.journalDao().clearWater()
+                dto.water.forEach { (day, count) ->
+                    database.journalDao().saveWater(com.zenflow.app.data.local.entity.WaterLog(day, count))
+                }
+            }
             if (dto.schemaVersion >= 4) {
                 database.timeBlockDao().clear()
                 database.reminderDao().clear()

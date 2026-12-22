@@ -32,6 +32,17 @@ class RecoveryTest {
         assertTrue(runCatching { BackupCipher.open(bytes, pass) }.isFailure)
     }
 
+    @Test fun waterLogsRoundTripWithoutCreatingJournalEntries() {
+        val json = BackupFormat.json
+        val backup = ZenFlowBackupDto(5, water = mapOf("2026-01-01" to 9, "2026-01-02" to 2))
+        assertEquals(backup, BackupFormat.validate(json.encodeToString(backup)))
+        assertTrue(BackupFormat.validate(json.encodeToString(sample).replace("\"water\": {},", "")).water.isEmpty())
+        for (invalid in listOf(mapOf("2026-01-01" to -1), mapOf("2026-02-30" to 1))) {
+            val raw = json.encodeToString(backup.copy(water = invalid))
+            assertTrue(runCatching { BackupFormat.validate(raw) }.isFailure)
+        }
+    }
+
     @Test fun recoveredTimeIsBounded() {
         assertEquals(60000L, remainingMillis(3000000, 2940000, 3000))
         assertEquals(0L, remainingMillis(3000000, 3000010, 3000))

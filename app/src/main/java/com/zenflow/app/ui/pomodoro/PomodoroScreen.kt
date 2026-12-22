@@ -76,33 +76,6 @@ import kotlin.math.sin
 fun PomodoroScreen(viewModel: FocusEngine) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-    var askReason by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    var resumeOnDismiss by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    fun keepGoing() {
-        askReason = false
-        if (resumeOnDismiss && !state.isRunning) viewModel.startOrPause()
-    }
-    if (askReason) {
-        AlertDialog(
-            onDismissRequest = ::keepGoing,
-            title = { Text("What got in the way?") },
-            text = {
-                Column {
-                    listOf("Phone", "Tired", "Too hard", "Interrupted", "Other").forEach { reason ->
-                        TextButton(onClick = {
-                            askReason = false
-                            viewModel.stopEarly(reason)
-                        }) { Text(reason) }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { askReason = false; viewModel.stopEarly(null) }) { Text("Stop without a note") }
-            },
-            dismissButton = { TextButton(onClick = ::keepGoing) { Text("Continue") } }
-        )
-    }
-
     var showGoalDialog by remember { mutableStateOf(false) }
     var goalInput by remember(state.dailyGoalMinutes) { mutableStateOf(state.dailyGoalMinutes.toString()) }
 
@@ -317,13 +290,7 @@ fun PomodoroScreen(viewModel: FocusEngine) {
                                 shape = CircleShape,
                                 color = Color.White.copy(alpha = 0.16f)
                             ) {
-                                IconButton(onClick = {
-                                    if (state.phase == PomodoroPhase.WORK) {
-                                        resumeOnDismiss = state.isRunning
-                                        if (state.isRunning) viewModel.startOrPause()
-                                        askReason = true
-                                    } else viewModel.reset()
-                                }) {
+                                IconButton(onClick = viewModel::reset) {
                                     Icon(
                                         imageVector = Icons.Default.Stop,
                                         contentDescription = "Stop session",

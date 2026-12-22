@@ -1,18 +1,20 @@
 # ZenFlow
 
-ZenFlow is a personal notebook for Android 8.0 and newer. Plan three priorities, start a study session and check off habits on one page. Near bedtime, Home offers an evening reflection.
+ZenFlow is a personal notebook for Android 8.0 and newer. Browse dates, open the focus timer and check off habits on one page. Near bedtime, Home offers an evening reflection.
 
 ## A day in ZenFlow
 
-| Tab | What to do |
+| Destination | What to do |
 | --- | --- |
-| Home | Write up to three priorities, start the next planned session or tap a due habit to mark it done. There are no habit counts or percentages here. |
+| Home | Read the affirmation and word of the day. Tap **Focus Session** to configure the timer. Use the paired cards to check habits and tasks, record mood and log water. Tap the date to return to today. |
 | Planner | Use Today for goals and time blocks. Open Upcoming for dated and undated tasks. Home and Planner share the same daily goals. |
 | Study | Add a topic, plan focus blocks and start a session. Try two minutes on a low-energy day. Open Insights for the heatmap and weekly review. |
 | Habits | Set daily, weekly or monthly repeats, routine tags and optional reminders. Use **All habits** to include habits due on other days. **Routine steps** opens ordered routines. |
 | Journal | Write a dated reflection and check the save status. Near bedtime, use **End-of-day reset** to record a win and tomorrow’s first priority. |
 
-Open the profile icon on Home for Settings and Analytics. Set your bedtime under **Profile & daily rhythm**. Evening offers a mood check-in, an optional affirmation and a Journal shortcut. You can return to Today while a timer runs.
+The bottom bar opens Home, Planner, Study and Analytics. Tap the Habits heading for the full checklist or the Mood heading for Journal. The gear opens Settings. Set your bedtime under **Profile & daily rhythm**. Water is logged by date with an eight-glass reference.
+
+**Focus Session** opens the timer without starting it. Use Stop to reset immediately. For a planned session with the topic filled in, start from Study.
 
 ### What counts as study?
 
@@ -22,7 +24,7 @@ Start a session with a study topic selected. A two-minute session counts toward 
 
 The local database uses SQLCipher. Settings also offers a PIN and biometric unlock. Export a separate backup before changing devices or uninstalling.
 
-1. Open **Home → profile → Settings → Private backup**. Enter and repeat a password of at least 12 characters. Choose **Export encrypted backup** and store the `.zen` file somewhere safe. The password cannot be recovered.
+1. Open **Home → Settings → Private backup**. Enter and repeat a password of at least 12 characters. Choose **Export encrypted backup** and store the `.zen` file somewhere safe. The password cannot be recovered.
 2. To restore, finish or stop any active timer. Enter the password and choose **Preview backup**. Leave the password blank for readable JSON. The file limit is 32 MiB.
 3. Check the preview before confirming. **Restore replaces local records.** Use **Preview previous local copy** to inspect the device’s recovery copy after a restore.
 

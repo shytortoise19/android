@@ -1,7 +1,6 @@
 package com.zenflow.app.ui.pomodoro
 
 import android.content.Context
-import com.zenflow.app.data.local.entity.StudyRecord
 import com.zenflow.app.domain.study.BLOCK_MINUTES
 import com.zenflow.app.domain.study.title
 import android.os.SystemClock
@@ -86,7 +85,11 @@ class FocusEngine @Inject constructor(
 
     @kotlinx.serialization.Serializable
 
+    private data class FocusSetup(val minutes: Int, val label: String, val tagged: Boolean, val topicId: String?)
+
+    @kotlinx.serialization.Serializable
     private data class TimerRuntime(
+        val priorSetup: FocusSetup? = null,
         val session: String = "",
         val endsAt: Long = 0L,
         val phase: PomodoroPhase = PomodoroPhase.IDLE,
@@ -234,23 +237,12 @@ class FocusEngine @Inject constructor(
         if (runtime.value.phase != PomodoroPhase.IDLE) return
         val minutes = if (short) 2 else BLOCK_MINUTES
         runtime.value = runtime.value.copy(
+            priorSetup = runtime.value.run { FocusSetup(totalSessionMinutes, taskLabel, isStudyTagged, selectedStudyTopicId) },
             totalSessionMinutes = minutes, secondsLeft = minutes * 60,
             totalPhaseSeconds = minutes * 60, taskLabel = topic.title(),
             isStudyTagged = true, selectedStudyTopicId = topic.id
         )
         startOrPause()
-    }
-
-    fun stopEarly(reason: String?) {
-        if (finishing) return
-        val current = runtime.value
-        reset()
-        if (reason != null && current.phase == PomodoroPhase.WORK) {
-            engineScope.launch {
-                studyDao.saveRecord(StudyRecord(UUID.randomUUID().toString(), DateUtils.todayIso(),
-                    "stop", current.selectedStudyTopicId.orEmpty(), reason))
-            }
-        }
     }
 
     fun startOrPause() {
@@ -289,11 +281,22 @@ class FocusEngine @Inject constructor(
     }
 
     fun reset() {
+        if (!finishing) finishSession()
+    }
+
+    private fun finishSession() {
         tickerJob?.cancel()
         cancelBackgroundAlert()
         val current = runtime.value
-        val resetSecs = current.totalSessionMinutes * 60
+        val setup = current.priorSetup
+        val minutes = setup?.minutes ?: current.totalSessionMinutes
+        val resetSecs = minutes * 60
         runtime.value = current.copy(
+            priorSetup = null,
+            totalSessionMinutes = minutes,
+            taskLabel = setup?.label ?: current.taskLabel,
+            isStudyTagged = setup?.tagged ?: current.isStudyTagged,
+            selectedStudyTopicId = if (setup != null) setup.topicId else current.selectedStudyTopicId,
             phase = PomodoroPhase.IDLE,
             isRunning = false,
             currentPeriodIndex = 1,
@@ -394,7 +397,7 @@ class FocusEngine @Inject constructor(
                 )
                 startTicker(breakSecs, PomodoroPhase.BREAK, current.endsAt + breakSecs * 1000L)
             } else {
-                reset()
+                finishSession()
             }
         } else {
             val nextPeriod = current.currentPeriodIndex + 1
