@@ -42,8 +42,9 @@ object DatabaseModule {
             "zenflow_encrypted.db"
         )
             .openHelperFactory(factory)
+            // Deliberately no destructive fallback: an unknown version must fail visibly
+            // rather than silently deleting the user's encrypted journal data.
             .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
-            .fallbackToDestructiveMigration()
             .build()
     }
 

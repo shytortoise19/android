@@ -24,6 +24,7 @@ import javax.inject.Singleton
 
 @Serializable
 data class ZenFlowBackupDto(
+    val schemaVersion: Int = 1,
     val habits: List<HabitBackupDto> = emptyList(),
     val goals: List<GoalBackupDto> = emptyList(),
     val majorTodos: List<MajorTodoBackupDto> = emptyList(),
@@ -134,7 +135,9 @@ data class JournalBackupDto(
     val productivityLevel: Int = 5,
     val win: String = "",
     val improve: String = "",
-    val tomorrowPriority: String = ""
+    val tomorrowPriority: String = "",
+    val dayRating: Int = 3,
+    val happyMoment: String = ""
 )
 
 @Serializable
@@ -143,7 +146,9 @@ data class PomodoroBackupDto(
     val date: String,
     val duration: Int = 25,
     val label: String = "Focus session",
-    val completedAt: String = ""
+    val completedAt: String = "",
+    val isStudyTagged: Boolean = false,
+    val studyTopicId: String? = null
 )
 
 /**
@@ -181,6 +186,7 @@ class BackupRepository @Inject constructor(
         val pomodoro = database.pomodoroDao().getAllSessionsOnce()
 
         val dto = ZenFlowBackupDto(
+            schemaVersion = 2,
             habits = habits.map {
                 HabitBackupDto(
                     id = it.id,
@@ -283,7 +289,9 @@ class BackupRepository @Inject constructor(
                     productivityLevel = it.productivityLevel.coerceIn(1, 10),
                     win = it.win,
                     improve = it.improve,
-                    tomorrowPriority = it.tomorrowPriority
+                    tomorrowPriority = it.tomorrowPriority,
+                    dayRating = it.dayRating,
+                    happyMoment = it.happyMoment
                 )
             },
             pomodoro = pomodoro.map {
@@ -292,7 +300,9 @@ class BackupRepository @Inject constructor(
                     date = it.dateIso,
                     duration = it.durationMinutes,
                     label = it.label,
-                    completedAt = it.completedAtLabel
+                    completedAt = it.completedAtLabel,
+                    isStudyTagged = it.isStudyTagged,
+                    studyTopicId = it.studyTopicId
                 )
             }
         )
@@ -448,7 +458,9 @@ class BackupRepository @Inject constructor(
                         productivityLevel = j.productivityLevel.coerceIn(1, 10),
                         win = j.win,
                         improve = j.improve,
-                        tomorrowPriority = j.tomorrowPriority
+                        tomorrowPriority = j.tomorrowPriority,
+                        dayRating = j.dayRating.coerceIn(1, 5),
+                        happyMoment = j.happyMoment
                     )
                 )
             }
@@ -460,7 +472,9 @@ class BackupRepository @Inject constructor(
                         dateIso = p.date,
                         durationMinutes = p.duration,
                         label = p.label,
-                        completedAtLabel = p.completedAt
+                        completedAtLabel = p.completedAt,
+                        isStudyTagged = p.isStudyTagged,
+                        studyTopicId = p.studyTopicId
                     )
                 )
             }

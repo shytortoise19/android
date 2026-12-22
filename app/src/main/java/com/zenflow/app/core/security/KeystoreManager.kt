@@ -40,13 +40,29 @@ class KeystoreManager @Inject constructor() {
     }
 
     fun decryptPassphrase(encodedPayload: String): ByteArray {
-        val combined = Base64.decode(encodedPayload, Base64.NO_WRAP)
+        val combined = try {
+            Base64.decode(encodedPayload, Base64.NO_WRAP)
+        } catch (error: IllegalArgumentException) {
+            throw IllegalStateException("Stored database key is malformed; refusing to replace it.", error)
+        }
+        require(combined.isNotEmpty()) { "Stored database key is empty." }
         val ivLength = combined[0].toInt() and 0xFF
+        require(ivLength == GCM_IV_LENGTH && combined.size > 1 + ivLength) {
+            "Stored database key has an invalid encryption payload."
+        }
         val iv = combined.copyOfRange(1, 1 + ivLength)
         val ciphertext = combined.copyOfRange(1 + ivLength, combined.size)
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, getOrCreateSecretKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+        cipher.init(Cipher.DECRYPT_MODE, getExistingSecretKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
         return cipher.doFinal(ciphertext)
+    }
+
+    private fun getExistingSecretKey(): SecretKey {
+        val existing = keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry
+        return existing?.secretKey
+            ?: throw IllegalStateException(
+                "ZenFlow's database encryption key is missing. Restore the original Android Keystore key or recover from a backup."
+            )
     }
 
     private fun getOrCreateSecretKey(): SecretKey {
@@ -71,6 +87,7 @@ class KeystoreManager @Inject constructor() {
         private const val KEY_ALIAS = "zenflow_db_master_key"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val GCM_TAG_BITS = 128
+        private const val GCM_IV_LENGTH = 12
         private const val PASSPHRASE_BYTE_LENGTH = 32
     }
 }
