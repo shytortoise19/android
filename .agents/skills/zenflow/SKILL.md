@@ -1,20 +1,36 @@
 ---
 name: zenflow
-description: Use when modifying ZenFlow Android features, Compose screens, storage, navigation or theme. Start here to locate relevant files.
+description: Use for ZenFlow Android changes, Compose UX, Room migrations, backup and timer recovery, tests or project documentation. Locate the relevant files before reading source.
 ---
 
 # ZenFlow feature map
 
-Start under app/src/main/java/com/zenflow/app. Check git status and use targeted searches for changed symbols. Read only the relevant screen and ViewModel in ui/<feature> first. PROGRESS.md is historical. Refresh this map when routing or ownership changes.
+Check `git status -sb` first. Paths below start at `app/src/main/java/com/zenflow/app`. Read the row for the requested behavior, then search for the named symbol and its callers. Consult the root README for setup and MANUAL_TEST.md for phone checks. PROGRESS.md is historical.
 
-- MainActivity gates ui/navigation/ZenFlowNav.kt behind ui/lock PIN or biometrics. Bottom navigation on all widths covers Home, Planner, Study, Habits and Journal. Home profile opens analytics and settings. Habits links to routines.
-- dashboard shares dated priorities with Planner Today and hosts Journal, evening mood and optional affirmation. Keep one next session and tappable due habits without counts. DayClock refreshes local dates. Planner Upcoming uses majortodo for dated and undated tasks. CalendarSection requests read-only access on tap. DailyPlannerViewModel and data/repository/GoogleCalendarRepository.kt load today’s primary calendar events into memory. Hide clears the list. Verify Google Calendar API and Android OAuth package and signing certificate configuration before device tests.
-- habits groups by routine tag with due and all filters. DashboardViewModel serializes dated journal drafts. routines groups repeatable activities. study contains topics and TopicDetail. pomodoro shares a singleton FocusEngine with FocusService. Keep encrypted deadlines and pause state consistent with transactional session logging.
-- analytics uses domain calculators. settings covers preferences and password-protected backups. BackupCipher wraps schema 4 JSON. BackupFormat validates before preview and restore. Keep legacy JSON import and device rollback. Check data/repository/BackupRepository.kt when changing persisted fields.
-- For Room schema changes inspect Entities.kt, relevant DAOs, ZenFlowDatabase.kt and di/DatabaseModule.kt. Preserve migration paths and existing encrypted data if core/security/KeystoreManager.kt cannot load a key.
-- Planner blocks and profile times use ui/theme/TimeButton.kt (24-hour time). See core/util/PlanningInput.kt and PlanningInputTest.kt for date and same-day block validation. Keep existing task reminders in storage until delivery is supported.
-- HabitSchedule.kt determines due dates and scheduled streaks. Room v5 stores daily, weekly:1,3 (ISO weekdays) or monthly:31 (clamped to month end), pipe-separated routine tags and an optional local reminder. HabitReminderWorker uses WorkManager. Keep backup fields and scheduled metrics in sync. Use updateHabit for edits to preserve check-ins.
-- Room v6 adds study_records for dated targets, stop reasons and weekly reflections. StudyPlanCalculator.kt computes planned blocks, revision dates and week summaries. StudyActions.kt is shared by Home and Study with the same timer ViewModel from ZenFlowNav. Keep StudyDao topic writes as Upsert to preserve child sessions. A two-minute focus keeps the study streak without counting as a planned block.
-- Style A uses warm cream, forest green and subtle shelf and plant accents. Prefer ui/theme/Theme.kt and Components.kt. Keep controls legible and touch targets at least 48 dp.
+## Where to start
 
-Run bash gradlew testDebugUnitTest assembleDebug with Android SDK 35. Check affected flows on device, including back navigation and large text.
+| Change | Entry points and shared state |
+| --- | --- |
+| Navigation or lock | MainActivity gates access through ui/lock. ui/navigation/ZenFlowNav.kt owns Home, Planner, Study, Habits and Journal on all widths. Profile opens Settings and Analytics. Keep a single bottom bar. |
+| Home or Journal | ui/dashboard/DashboardScreen.kt contains both screens. DashboardViewModel owns dated drafts, mood and bedtime state. Keep three editable priorities shared with Planner, one next-session action and tappable due habits without counts. Keep an active timer accessible in Evening. |
+| Planner or tasks | ui/planner/DailyPlannerScreen.kt and DailyPlannerViewModel own Today. ui/majortodo handles Upcoming and undated tasks. Check core/util/PlanningInput.kt and ui/theme/TimeButton.kt for date and 24-hour time input. Preserve stored task reminders while delivery is unavailable. |
+| Calendar | ui/planner/CalendarSection.kt requests access on tap. DailyPlannerViewModel and data/repository/GoogleCalendarRepository.kt load today’s primary calendar events into memory. Hide clears them. Access is read-only. See README for OAuth setup. |
+| Habits or routines | ui/habits/HabitsViewModel.kt supplies Home and Habits. core/util/HabitSchedule.kt computes due dates and streaks. worker/HabitReminderWorker.kt handles WorkManager alerts. Routine tags group habits. Ordered steps live in ui/routines. |
+| Study or reports | ui/study/StudyActions.kt is shared with Home. StudyPlanViewModel handles plans and reviews. domain/study/StudyPlanCalculator.kt computes targets, revisions and weekly summaries. Separate extra blocks from targets. Two-minute sessions count toward streaks without completing a planned block. See ui/analytics and domain/analytics for broader reports. |
+| Timer | ui/pomodoro/PomodoroViewModel.kt defines the singleton FocusEngine shared with FocusService.kt. Check core/util/TimerRecovery.kt for deadline recovery and AndroidManifest.xml for foreground service declarations. |
+| Settings or backup | ui/settings/SettingsScreen.kt and SettingsViewModel.kt own password entry, file selection, preview and the local recovery copy. Follow data/repository/BackupRepository.kt, BackupFormat.kt and core/security/BackupCipher.kt for serialization and restore. |
+| Visual design | ui/theme/Theme.kt and Components.kt define the warm paper, forest ink and shelf/plant accents. Check 48 dp touch targets and large text. |
+
+## Preserve these behaviors
+
+- Refresh dates with core/util/DayClock.kt. Bind each journal save to its original date, serialize writes and invalidate drafts after restore. Keep the reset inside Journal near bedtime.
+- Persist the encrypted timer deadline and paused duration across process death. Reuse the session and period IDs when retrying. Log Pomodoro and study records in one transaction.
+- For Room v6 changes, check data/local/entity/Entities.kt, data/local/dao, data/local/ZenFlowDatabase.kt and di/DatabaseModule.kt. Preserve migrations and export schemas under app/schemas. Never discard encrypted data on a KeystoreManager failure.
+- Use updateHabit for edits and Upsert for study topics to retain child records. Habit schedules use daily, weekly:1,3 (ISO weekdays) or monthly:31 (clamped to month end). Tags are pipe-separated. Room v6 study_records stores targets, stop reasons and reflections.
+- Backup schema 4 is independent of Room. Update both export and import for persisted changes. Validate before replacing data, preserve blocks and reminders on legacy imports, and keep encrypted export as the default. Check the 32 MiB limit in both directions.
+
+## Verify changes
+
+Run `bash gradlew testDebugUnitTest assembleDebug` from the repository root with Android SDK 35. For a focused run, use `bash gradlew testDebugUnitTest --tests '*RecoveryTest'`. Other suites include HabitScheduleTest, PlanningInputTest, StudyPlanTest, StudyActivityCalculatorTest and AnalyticsCalculatorTest.
+
+Use MANUAL_TEST.md for device checks. Report which checks ran. Update this map when ownership changes and README.md when user workflows change.

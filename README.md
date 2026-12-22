@@ -1,0 +1,48 @@
+# ZenFlow
+
+ZenFlow is a personal notebook for Android 8.0 and newer. Plan three priorities, start a study session and check off habits on one page. Near bedtime, Home offers an evening reflection.
+
+## A day in ZenFlow
+
+| Tab | What to do |
+| --- | --- |
+| Home | Write up to three priorities, start the next planned session or tap a due habit to mark it done. There are no habit counts or percentages here. |
+| Planner | Use Today for goals and time blocks. Open Upcoming for dated and undated tasks. Home and Planner share the same daily goals. |
+| Study | Add a topic, plan focus blocks and start a session. Try two minutes on a low-energy day. Open Insights for the heatmap and weekly review. |
+| Habits | Set daily, weekly or monthly repeats, routine tags and optional reminders. Use **All habits** to include habits due on other days. **Routine steps** opens ordered routines. |
+| Journal | Write a dated reflection and check the save status. Near bedtime, use **End-of-day reset** to record a win and tomorrow’s first priority. |
+
+Open the profile icon on Home for Settings and Analytics. Set your bedtime under **Profile & daily rhythm**. Evening offers a mood check-in, an optional affirmation and a Journal shortcut. You can return to Today while a timer runs.
+
+### What counts as study?
+
+Start a session with a study topic selected. A two-minute session counts toward your study streak without filling a planned block. The weekly review separates extra blocks from completed targets. Revision reminders bring topics back after roughly 1, 3, 7 and 21 days.
+
+## Privacy and recovery
+
+The local database uses SQLCipher. Settings also offers a PIN and biometric unlock. Export a separate backup before changing devices or uninstalling.
+
+1. Open **Home → profile → Settings → Private backup**. Enter and repeat a password of at least 12 characters. Choose **Export encrypted backup** and store the `.zen` file somewhere safe. The password cannot be recovered.
+2. To restore, finish or stop any active timer. Enter the password and choose **Preview backup**. Leave the password blank for readable JSON. The file limit is 32 MiB.
+3. Check the preview before confirming. **Restore replaces local records.** Use **Preview previous local copy** to inspect the device’s recovery copy after a restore.
+
+**Export readable JSON exposes journal entries and other personal data in plain text.** Keep these files private.
+
+## Build and test
+
+Open the repository root in Android Studio with JDK 17 and Android SDK Platform 35. For a command-line build, set `ANDROID_HOME` to the SDK directory. Use the included Gradle wrapper from the repository root.
+
+```sh
+bash gradlew testDebugUnitTest assembleDebug
+```
+
+On Windows, use `gradlew.bat testDebugUnitTest assembleDebug`. The debug APK is at `app/build/outputs/apk/debug/app-debug.apk`. With an emulator running or a USB debugging device connected, run `bash gradlew installDebug`.
+
+Follow the [phone test guide](MANUAL_TEST.md) on a disposable profile for timer recovery, midnight rollover and backup restore. If signatures conflict, use another device or emulator to protect existing data.
+
+## Integrations and limits
+
+- Planner can read today's primary Google Calendar events on request. Enable the Google Calendar API and register an Android OAuth client for `com.zenflow.app` with the signing certificate’s SHA-1 fingerprint. Calendar write support is planned.
+- Allow notifications for reminders and timer controls. Task reminder scheduling is hidden until delivery is supported.
+
+For code ownership, storage rules and targeted tests, see the [ZenFlow project skill](.agents/skills/zenflow/SKILL.md).
