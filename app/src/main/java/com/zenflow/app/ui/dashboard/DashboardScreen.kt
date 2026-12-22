@@ -88,10 +88,19 @@ fun DashboardScreen(
     ) {
         // Greeting & Date
         item {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(state.greeting, style = MaterialTheme.typography.headlineMedium)
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(state.formattedDate, style = MaterialTheme.typography.bodyMedium, color = ZenTextMuted)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(state.greeting, style = MaterialTheme.typography.headlineMedium)
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(state.formattedDate, style = MaterialTheme.typography.bodyMedium, color = ZenTextMuted)
+                }
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(com.zenflow.app.R.drawable.reading_nook),
+                    contentDescription = null,
+                    modifier = Modifier.size(80.dp, 56.dp)
+                )
+            }
         }
 
         // Word of the Day & Daily Affirmation side-by-side at top of Dashboard

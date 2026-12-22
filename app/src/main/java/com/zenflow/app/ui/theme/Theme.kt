@@ -11,18 +11,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 // "Growth" Botanical Theme Palette
-val ZenBackground = Color(0xFFF1F3EE)      // Soft botanical alabaster
-val ZenSurface = Color(0xFFFFFFFF)         // Crisp white card surface
+val ZenBackground = Color(0xFFFAF5EB)      // Soft botanical alabaster
+val ZenSurface = Color(0xFFFFFDF8)         // Warm ivory card surface
 val ZenSurfaceVariant = Color(0xFFE4EAE0)  // Muted eucalyptus-linen tint
-val ZenTextPrimary = Color(0xFF2B352D)     // Deep botanical charcoal
-val ZenTextMuted = Color(0xFF667067)       // Muted sage-grey
-val ZenTerracotta = Color(0xFF6B5344)      // Warm earth brown accent
-val ZenForest = Color(0xFF4B694E)          // Primary moss / eucalyptus green
+val ZenTextPrimary = Color(0xFF42352D)     // Espresso
+val ZenTextMuted = Color(0xFF695F54)       // Warm taupe
+val ZenTerracotta = Color(0xFF914F38)      // Warm earth brown accent
+val ZenForest = Color(0xFF405D48)          // Primary moss / eucalyptus green
 val ZenMint = Color(0xFFB4CCB5)            // Soft botanical sage-mint
 val ZenSage = Color(0xFF7D9B7F)            // Muted sage green
 val ZenOlive = Color(0xFF3E5942)           // Deep leaf green
 val ZenGold = Color(0xFFB5935B)            // Warm sand gold
-val ZenRose = Color(0xFFB56969)            // Muted dusty rose
+val ZenRose = Color(0xFFA34949)            // Muted dusty rose
 val ZenBorder = Color(0xFFD9E0D4)          // Subtle botanical border
 
 // Soft botanical & warm linen card tints

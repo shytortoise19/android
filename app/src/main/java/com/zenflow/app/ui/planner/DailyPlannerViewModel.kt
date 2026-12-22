@@ -97,17 +97,13 @@ class DailyPlannerViewModel @Inject constructor(
         reminders to bedtimeMins
     }
 
-    val uiState: StateFlow<DailyPlannerUiState> = combine(
+    private val plannerState = combine(
         goalDao.observeAllGoals(),
         bannerDismissed,
         timeBlockDao.observeBlocksForDate(DateUtils.todayIso()),
         journalDao.observeEntryForDate(DateUtils.todayIso()),
-        plannerExtras,
-        calendarEvents,
-        calendarConnected,
-        calendarSyncing,
-        calendarError
-    ) { allGoals, dismissed, blocks, journal, extras, events, connected, syncing, syncError ->
+        plannerExtras
+    ) { allGoals, dismissed, blocks, journal, extras ->
         val today = DateUtils.todayIso()
         val yesterday = DateUtils.yesterdayIso(today)
         val priorityRank = mapOf("high" to 0, "medium" to 1, "low" to 2)
@@ -166,13 +162,20 @@ class DailyPlannerViewModel @Inject constructor(
             goalPct = pct,
             bannerDismissed = dismissed,
             timeBlocks = sortedBlocks,
-            calendarEvents = events,
-            calendarConnected = connected,
-            calendarSyncing = syncing,
-            calendarError = syncError,
             upcomingEvent = upcoming,
             isNearBedtime = nearBedtime,
             todayJournal = journal
+        )
+    }
+
+    val uiState: StateFlow<DailyPlannerUiState> = combine(
+        plannerState, calendarEvents, calendarConnected, calendarSyncing, calendarError
+    ) { planner, events, connected, syncing, error ->
+        planner.copy(
+            calendarEvents = events,
+            calendarConnected = connected,
+            calendarSyncing = syncing,
+            calendarError = error
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DailyPlannerUiState())
 

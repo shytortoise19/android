@@ -263,6 +263,8 @@ fun DailyPlannerScreen(viewModel: DailyPlannerViewModel = hiltViewModel()) {
             }
         }
 
+        item { CalendarSection(state, viewModel::syncCalendar, viewModel::disconnectCalendar) }
+
         // Chronological Time Blocks List (left empty when nothing is scheduled)
         if (state.timeBlocks.isNotEmpty()) {
             item {
