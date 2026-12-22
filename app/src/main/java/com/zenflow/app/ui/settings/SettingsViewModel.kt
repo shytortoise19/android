@@ -59,6 +59,8 @@ class SettingsViewModel @Inject constructor(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
 
+    fun clearStatus() { statusFlow.value = null }
+
     fun saveUserSettings(name: String, wakeHour: Int, wakeMin: Int, sleepHour: Int, sleepMin: Int) {
         viewModelScope.launch {
             preferencesRepository.setUserName(name)

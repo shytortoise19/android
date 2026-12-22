@@ -1,5 +1,11 @@
 package com.zenflow.app.ui.majortodo
 
+import com.zenflow.app.ui.theme.TimeButton
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -70,7 +76,7 @@ import com.zenflow.app.ui.theme.ZenCard
 import com.zenflow.app.ui.theme.ZenDeleteButton
 import com.zenflow.app.ui.theme.ZenForest
 import com.zenflow.app.ui.theme.ZenOlive
-import com.zenflow.app.ui.theme.ZenRose
+import com.zenflow.app.core.util.validDeadline
 import com.zenflow.app.ui.theme.ZenSurface
 import com.zenflow.app.ui.theme.ZenTerracotta
 import com.zenflow.app.ui.theme.ZenTextMuted
@@ -94,7 +100,7 @@ fun MajorTodoScreen(viewModel: MajorTodoViewModel = hiltViewModel()) {
     var enableReminder by remember { mutableStateOf(false) }
     var reminderTime by remember { mutableStateOf("09:00") }
     var repeatDaily by remember { mutableStateOf(true) }
-    var errorMsg by remember { mutableStateOf<String?>(null) }
+    val dateValid = validDeadline(deadline)
 
     fun resetSheet() {
         taskTitle = ""
@@ -103,7 +109,6 @@ fun MajorTodoScreen(viewModel: MajorTodoViewModel = hiltViewModel()) {
         enableReminder = false
         reminderTime = "09:00"
         repeatDaily = true
-        errorMsg = null
         showAddSheet = false
     }
 
@@ -142,6 +147,7 @@ fun MajorTodoScreen(viewModel: MajorTodoViewModel = hiltViewModel()) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .fillMaxHeight(0.75f)
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -151,16 +157,11 @@ fun MajorTodoScreen(viewModel: MajorTodoViewModel = hiltViewModel()) {
                     value = taskTitle,
                     onValueChange = {
                         if (it.length <= 120) taskTitle = it
-                        errorMsg = null
                     },
                     label = { Text("Goal / Task name") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                if (errorMsg != null) {
-                    Text(errorMsg!!, color = ZenRose, style = MaterialTheme.typography.labelMedium)
-                }
-
                 Text("Timeframe", style = MaterialTheme.typography.labelMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     GoalsScopeTab.entries.forEach { scope ->
@@ -175,7 +176,14 @@ fun MajorTodoScreen(viewModel: MajorTodoViewModel = hiltViewModel()) {
                 OutlinedTextField(
                     value = deadline,
                     onValueChange = { deadline = it },
-                    label = { Text("Deadline / Date (optional, YYYY-MM-DD)") },
+                    label = { Text(if (taskScope == GoalsScopeTab.DAILY) "Date (defaults to ${state.selectedDateIso})" else "Deadline (optional)") },
+                    placeholder = { Text("YYYY-MM-DD") },
+                    isError = !dateValid,
+                    supportingText = {
+                        if (!dateValid) {
+                            Text("Use YYYY-MM-DD or pick a date.")
+                        }
+                    },
                     singleLine = true,
                     trailingIcon = {
                         Row {
@@ -208,13 +216,7 @@ fun MajorTodoScreen(viewModel: MajorTodoViewModel = hiltViewModel()) {
                     }
                     if (enableReminder) {
                         Spacer(Modifier.height(8.dp))
-                        OutlinedTextField(
-                            value = reminderTime,
-                            onValueChange = { reminderTime = it },
-                            label = { Text("Reminder time (HH:mm)") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        TimeButton("Reminder", reminderTime, Modifier.fillMaxWidth()) { reminderTime = it }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -226,22 +228,18 @@ fun MajorTodoScreen(viewModel: MajorTodoViewModel = hiltViewModel()) {
                     }
                 }
 
-                Spacer(Modifier.weight(1f))
                 Button(
+                    enabled = taskTitle.isNotBlank() && dateValid,
                     onClick = {
-                        if (taskTitle.trim().isEmpty()) {
-                            errorMsg = "Please enter a name."
-                        } else {
-                            viewModel.addGoalOrTask(
-                                title = taskTitle,
-                                scope = taskScope,
-                                deadlineIso = deadline,
-                                enableReminder = enableReminder,
-                                reminderTime = reminderTime,
-                                repeatDaily = repeatDaily
-                            )
-                            resetSheet()
-                        }
+                        viewModel.addGoalOrTask(
+                            title = taskTitle,
+                            scope = taskScope,
+                            deadlineIso = deadline,
+                            enableReminder = enableReminder,
+                            reminderTime = reminderTime,
+                            repeatDaily = repeatDaily
+                        )
+                        resetSheet()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = ZenForest),
                     shape = RoundedCornerShape(50),
@@ -254,6 +252,8 @@ fun MajorTodoScreen(viewModel: MajorTodoViewModel = hiltViewModel()) {
         }
     }
 
+    var openOnly by rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val dateListState = rememberLazyListState(initialFirstVisibleItemIndex = 8)
 
     Scaffold(
@@ -340,6 +340,11 @@ fun MajorTodoScreen(viewModel: MajorTodoViewModel = hiltViewModel()) {
                 animationSpec = tween(durationMillis = 420),
                 label = "goals_scope_tabs"
             ) { tab ->
+                val goals = if (tab == GoalsScopeTab.DAILY) state.dailyGoals else emptyList()
+                val remaining = goals.count { !it.completed } + state.scopedTodos.count { !it.completed }
+                val shownGoals = goals.filter { !openOnly || !it.completed }
+                val shownTodos = state.scopedTodos.filter { !openOnly || !it.completed }
+                val allDone = openOnly && remaining == 0 && (goals.isNotEmpty() || state.scopedTodos.isNotEmpty())
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
@@ -359,20 +364,34 @@ fun MajorTodoScreen(viewModel: MajorTodoViewModel = hiltViewModel()) {
                             style = MaterialTheme.typography.titleMedium,
                             color = ZenTextMuted
                         )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            FilterChip(
+                                selected = openOnly,
+                                onClick = { openOnly = !openOnly },
+                                label = { Text("Open only · $remaining") }
+                            )
+                            TextButton(onClick = {
+                                val today = DateUtils.todayIso()
+                                viewModel.selectDate(today)
+                                scope.launch {
+                                    dateListState.animateScrollToItem((state.dateStrip.indexOf(today) - 2).coerceAtLeast(0))
+                                }
+                            }) { Text("Today") }
+                        }
                     }
 
                     // Daily tab shows Daily Goals from Journal/Planner + any tasks due on that date
                     if (tab == GoalsScopeTab.DAILY) {
-                        if (state.dailyGoals.isEmpty() && state.scopedTodos.isEmpty()) {
+                        if (shownGoals.isEmpty() && shownTodos.isEmpty()) {
                             item {
                                 ZenCard(modifier = Modifier.fillMaxWidth()) {
-                                    Text("No goals for this date. Tap + to add one.", color = ZenTextMuted)
+                                    Text(if (allDone) "All done. Clear the filter to review completed goals." else "No goals for this date. Tap + to add one.", color = ZenTextMuted)
                                 }
                             }
-                        } else if (state.dailyGoals.isNotEmpty()) {
+                        } else if (shownGoals.isNotEmpty()) {
                             item {
                                 ZenCard(modifier = Modifier.fillMaxWidth()) {
-                                    state.dailyGoals.forEachIndexed { idx, goal ->
+                                    shownGoals.forEachIndexed { idx, goal ->
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -396,7 +415,7 @@ fun MajorTodoScreen(viewModel: MajorTodoViewModel = hiltViewModel()) {
     onConfirm = { viewModel.deleteDailyGoal(goal.id) }
 )
                                         }
-                                        if (idx < state.dailyGoals.lastIndex) HorizontalDivider(color = ZenBorder)
+                                        if (idx < shownGoals.lastIndex) HorizontalDivider(color = ZenBorder)
                                     }
                                 }
                             }
@@ -404,10 +423,10 @@ fun MajorTodoScreen(viewModel: MajorTodoViewModel = hiltViewModel()) {
                     }
 
                     // Weekly / Monthly / Due-on-date tasks
-                    if (state.scopedTodos.isNotEmpty()) {
+                    if (shownTodos.isNotEmpty()) {
                         item {
                             ZenCard(modifier = Modifier.fillMaxWidth()) {
-                                state.scopedTodos.forEachIndexed { idx, todo ->
+                                shownTodos.forEachIndexed { idx, todo ->
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -439,14 +458,14 @@ fun MajorTodoScreen(viewModel: MajorTodoViewModel = hiltViewModel()) {
     onConfirm = { viewModel.deleteTodo(todo.id) }
 )
                                     }
-                                    if (idx < state.scopedTodos.lastIndex) HorizontalDivider(color = ZenBorder)
+                                    if (idx < shownTodos.lastIndex) HorizontalDivider(color = ZenBorder)
                                 }
                             }
                         }
                     } else if (tab != GoalsScopeTab.DAILY) {
                         item {
                             ZenCard(modifier = Modifier.fillMaxWidth()) {
-                                Text("No ${tab.label.lowercase()} goals yet. Tap + to add one.", color = ZenTextMuted)
+                                Text(if (allDone) "All done. Clear the filter to review completed tasks." else "No ${tab.label.lowercase()} goals yet. Tap + to add one.", color = ZenTextMuted)
                             }
                         }
                     }

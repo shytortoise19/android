@@ -1,5 +1,9 @@
 package com.zenflow.app.ui.planner
 
+import com.zenflow.app.ui.theme.TimeButton
+import com.zenflow.app.core.util.validTimeBlock
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -87,6 +91,8 @@ fun DailyPlannerScreen(viewModel: DailyPlannerViewModel = hiltViewModel()) {
     var endTime by remember { mutableStateOf("10:00") }
     var selectedColor by remember { mutableStateOf(BLOCK_COLORS.first()) }
 
+    val validTimes = validTimeBlock(startTime, endTime)
+
     // Goal form state
     var showGoalForm by remember { mutableStateOf(false) }
     var editingGoalId by remember { mutableStateOf<String?>(null) }
@@ -115,6 +121,59 @@ fun DailyPlannerScreen(viewModel: DailyPlannerViewModel = hiltViewModel()) {
         }
     }
 
+    fun closeGoal() {
+        editingGoalId = null
+        goalText = ""
+        goalPriority = "medium"
+        showGoalForm = false
+    }
+
+    if (showGoalForm) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = ::closeGoal) {
+            ZenCard(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                Text(if (editingGoalId != null) "Edit Goal" else "Add Daily Goal", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = goalText,
+                    onValueChange = { goalText = it },
+                    label = { Text("What matters most today?") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("high", "medium", "low").forEach { p ->
+                        FilterChip(
+                            selected = goalPriority == p,
+                            onClick = { goalPriority = p },
+                            label = { Text(p.replaceFirstChar { it.uppercase() }) }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        enabled = goalText.isNotBlank(),
+                        onClick = {
+                            if (goalText.trim().isNotEmpty()) {
+                                viewModel.saveGoal(editingGoalId, goalText, goalPriority)
+                                closeGoal()
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = ZenForest),
+                        shape = RoundedCornerShape(50)
+                    ) { Text(if (editingGoalId != null) "Update" else "Add Goal") }
+                    OutlinedButton(
+                        onClick = {
+                            closeGoal()
+                        },
+                        shape = RoundedCornerShape(50)
+                    ) { Text("Cancel") }
+                }
+            }
+        }
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -131,7 +190,7 @@ fun DailyPlannerScreen(viewModel: DailyPlannerViewModel = hiltViewModel()) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(Modifier.weight(1f)) {
                     Text("Daily Planner", style = MaterialTheme.typography.headlineMedium)
                     Text(state.displayDate, style = MaterialTheme.typography.labelMedium)
                 }
@@ -220,20 +279,8 @@ fun DailyPlannerScreen(viewModel: DailyPlannerViewModel = hiltViewModel()) {
                     )
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = startTime,
-                            onValueChange = { startTime = it },
-                            label = { Text("Start (HH:mm)") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = endTime,
-                            onValueChange = { endTime = it },
-                            label = { Text("End (HH:mm)") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
+                        TimeButton("Start", startTime, Modifier.weight(1f)) { startTime = it }
+                        TimeButton("End", endTime, Modifier.weight(1f)) { endTime = it }
                     }
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -248,7 +295,9 @@ fun DailyPlannerScreen(viewModel: DailyPlannerViewModel = hiltViewModel()) {
                         }
                     }
                     Spacer(Modifier.height(10.dp))
+                    if (!validTimes) Text("Choose an end time after the start.", color = MaterialTheme.colorScheme.error)
                     Button(
+                        enabled = blockTitle.isNotBlank() && validTimes,
                         onClick = {
                             if (blockTitle.trim().isNotEmpty()) {
                                 viewModel.addTimeBlock(blockTitle, startTime, endTime, selectedColor)
@@ -347,15 +396,18 @@ fun DailyPlannerScreen(viewModel: DailyPlannerViewModel = hiltViewModel()) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Daily Goals", style = MaterialTheme.typography.titleLarge)
+                Column(Modifier.weight(1f)) {
+                    Text("Daily goals", style = MaterialTheme.typography.titleLarge)
+                    Text("${state.completedGoalsCount} of ${state.todayGoals.size} done", color = ZenTextMuted)
+                }
                 Button(
-                    onClick = { showGoalForm = !showGoalForm },
+                    onClick = { showGoalForm = true },
                     colors = ButtonDefaults.buttonColors(containerColor = ZenTerracotta),
                     shape = RoundedCornerShape(50)
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null)
                     Spacer(Modifier.width(4.dp))
-                    Text(if (showGoalForm) "Close" else "Goal")
+                    Text("Goal")
                 }
             }
         }
@@ -379,54 +431,6 @@ fun DailyPlannerScreen(viewModel: DailyPlannerViewModel = hiltViewModel()) {
                     }
                     OutlinedButton(onClick = viewModel::carryOverAll, shape = RoundedCornerShape(50)) {
                         Text("Carry Over All (${state.uncarriedYesterdayGoals.size})")
-                    }
-                }
-            }
-        }
-
-        item {
-            AnimatedVisibility(visible = showGoalForm) {
-                ZenCard(modifier = Modifier.fillMaxWidth()) {
-                    Text(if (editingGoalId != null) "Edit Goal" else "Add Daily Goal", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = goalText,
-                        onValueChange = { goalText = it },
-                        label = { Text("What matters most today?") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("high", "medium", "low").forEach { p ->
-                            FilterChip(
-                                selected = goalPriority == p,
-                                onClick = { goalPriority = p },
-                                label = { Text(p.replaceFirstChar { it.uppercase() }) }
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = {
-                                if (goalText.trim().isNotEmpty()) {
-                                    viewModel.saveGoal(editingGoalId, goalText, goalPriority)
-                                    editingGoalId = null
-                                    goalText = ""
-                                    goalPriority = "medium"
-                                    showGoalForm = false
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = ZenForest),
-                            shape = RoundedCornerShape(50)
-                        ) { Text(if (editingGoalId != null) "Update" else "Add Goal") }
-                        OutlinedButton(
-                            onClick = {
-                                editingGoalId = null; goalText = ""; goalPriority = "medium"; showGoalForm = false
-                            },
-                            shape = RoundedCornerShape(50)
-                        ) { Text("Cancel") }
                     }
                 }
             }

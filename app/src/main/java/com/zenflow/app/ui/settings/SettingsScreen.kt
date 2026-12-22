@@ -1,5 +1,8 @@
 package com.zenflow.app.ui.settings
 
+import com.zenflow.app.ui.theme.TimeButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -49,10 +52,20 @@ fun SettingsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var newPin by remember { mutableStateOf("") }
     var userNameInput by remember(state.userName) { mutableStateOf(state.userName) }
-    var wakeHourInput by remember(state.wakeUpHour) { mutableStateOf("%02d".format(state.wakeUpHour)) }
-    var wakeMinInput by remember(state.wakeUpMinute) { mutableStateOf("%02d".format(state.wakeUpMinute)) }
-    var sleepHourInput by remember(state.bedtimeHour) { mutableStateOf("%02d".format(state.bedtimeHour)) }
-    var sleepMinInput by remember(state.bedtimeMinute) { mutableStateOf("%02d".format(state.bedtimeMinute)) }
+    var wake by remember(state.wakeUpHour, state.wakeUpMinute) {
+        mutableStateOf("%02d:%02d".format(java.util.Locale.ROOT, state.wakeUpHour, state.wakeUpMinute))
+    }
+    var sleep by remember(state.bedtimeHour, state.bedtimeMinute) {
+        mutableStateOf("%02d:%02d".format(java.util.Locale.ROOT, state.bedtimeHour, state.bedtimeMinute))
+    }
+    val context = LocalContext.current
+    LaunchedEffect(state.statusMessage) {
+        state.statusMessage?.let {
+            android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_LONG).show()
+            viewModel.clearStatus()
+        }
+    }
+    var confirmImport by remember { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -66,6 +79,22 @@ fun SettingsScreen(
         if (uri != null) viewModel.importBackupFromUri(uri)
     }
 
+    if (confirmImport) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmImport = false },
+            title = { Text("Import a backup?") },
+            text = { Text("Imported data can change existing entries. Export your current data first if you want to keep a copy.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    confirmImport = false
+                    importLauncher.launch(arrayOf("application/json", "*/*"))
+                }) { Text("Choose file") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { confirmImport = false }) { Text("Cancel") }
+            }
+        )
+    }
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -73,19 +102,22 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item { Spacer(Modifier.height(4.dp)) }
-
-        if (!state.statusMessage.isNullOrBlank()) {
-            item {
-                ZenCard(modifier = Modifier.fillMaxWidth()) {
-                    Text(state.statusMessage!!, color = ZenOlive)
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(state.userName.ifBlank { "Your profile" }, style = MaterialTheme.typography.headlineMedium)
+                    Text(if (state.security.hasPin) "PIN lock on" else "PIN lock off", color = ZenTextMuted)
                 }
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(com.zenflow.app.R.drawable.reading_nook),
+                    contentDescription = null, modifier = Modifier.height(56.dp)
+                )
             }
         }
-
         // 1. User Section: Name, Wake Up, Sleep At
         item {
             ZenCard(modifier = Modifier.fillMaxWidth()) {
-                Text("User", style = MaterialTheme.typography.titleLarge)
+                Text("Profile & daily rhythm", style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
                     value = userNameInput,
@@ -95,63 +127,20 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(10.dp))
-                Text("Wake Up", style = MaterialTheme.typography.labelMedium)
-                Spacer(Modifier.height(4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = wakeHourInput,
-                        onValueChange = { wakeHourInput = it.filter(Char::isDigit).take(2) },
-                        label = { Text("Hour (0-23)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = wakeMinInput,
-                        onValueChange = { wakeMinInput = it.filter(Char::isDigit).take(2) },
-                        label = { Text("Min (0-59)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-                Text("Sleep At", style = MaterialTheme.typography.labelMedium)
-                Spacer(Modifier.height(4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = sleepHourInput,
-                        onValueChange = { sleepHourInput = it.filter(Char::isDigit).take(2) },
-                        label = { Text("Hour (0-23)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = sleepMinInput,
-                        onValueChange = { sleepMinInput = it.filter(Char::isDigit).take(2) },
-                        label = { Text("Min (0-59)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                TimeButton("Wake up", wake, Modifier.fillMaxWidth()) { wake = it }
+                TimeButton("Bedtime", sleep, Modifier.fillMaxWidth()) { sleep = it }
                 Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.fillMaxWidth()) {
                     Button(
+                        modifier = Modifier.fillMaxWidth(),
                         onClick = {
                             viewModel.saveUserSettings(
-                                name = userNameInput,
-                                wakeHour = wakeHourInput.toIntOrNull() ?: state.wakeUpHour,
-                                wakeMin = wakeMinInput.toIntOrNull() ?: state.wakeUpMinute,
-                                sleepHour = sleepHourInput.toIntOrNull() ?: state.bedtimeHour,
-                                sleepMin = sleepMinInput.toIntOrNull() ?: state.bedtimeMinute
+                                userNameInput.trim(), wake.take(2).toInt(), wake.takeLast(2).toInt(),
+                                sleep.take(2).toInt(), sleep.takeLast(2).toInt()
                             )
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = ZenForest),
-                        shape = RoundedCornerShape(50)
+                        }
                     ) {
-                        Text("Save User Settings")
+                        Text("Save profile")
                     }
                     OutlinedButton(onClick = onOpenRoutines, shape = RoundedCornerShape(50)) {
                         Text("Routines")
@@ -182,8 +171,9 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Button(
+                        enabled = newPin.length in 4..8,
                         onClick = {
                             viewModel.setPin(newPin)
                             newPin = ""
@@ -233,7 +223,7 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Daily Wellness Reminders", style = MaterialTheme.typography.titleMedium)
-                        Text("Background WorkManager check-in", style = MaterialTheme.typography.labelMedium)
+                        Text("Get a daily check-in notification", style = MaterialTheme.typography.labelMedium, color = ZenTextMuted)
                     }
                     Switch(
                         checked = state.security.remindersEnabled,
@@ -249,7 +239,7 @@ fun SettingsScreen(
                 Text("Data Backup (JSON)", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Compatible with ZenFlow web app backups (zenflow-backup-*.json).",
+                    "Save a JSON copy of your data in a private location. You can also import a ZenFlow backup.",
                     style = MaterialTheme.typography.labelMedium,
                     color = ZenTextMuted
                 )
@@ -263,7 +253,7 @@ fun SettingsScreen(
                         Text("Export JSON")
                     }
                     OutlinedButton(
-                        onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
+                        onClick = { confirmImport = true },
                         shape = RoundedCornerShape(50)
                     ) {
                         Text("Import JSON")

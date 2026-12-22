@@ -1,5 +1,11 @@
 package com.zenflow.app.ui.habits
 
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.FilterChip
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -134,7 +140,7 @@ fun HabitsScreen(viewModel: HabitsViewModel = hiltViewModel()) {
                     selectedIcon = selectedIcon,
                     selectedColor = selectedColor,
                     errorMsg = errorMsg,
-                    onToggleForm = { showForm = !showForm },
+                    onToggleForm = { if (showForm) resetForm() else showForm = true },
                     onNameChange = {
                         if (it.length <= 60) name = it
                         errorMsg = null
@@ -194,7 +200,13 @@ private fun TodayHabitsTab(
     onDelete: (String) -> Unit,
     onToggle: (String, String) -> Unit
 ) {
+    var remainingOnly by rememberSaveable { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    LaunchedEffect(showForm, editingId) {
+        if (showForm) listState.scrollToItem(1)
+    }
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp),
@@ -315,17 +327,30 @@ private fun TodayHabitsTab(
                 }
             }
         } else {
-            items(state.habits, key = { it.entity.id }) { item ->
+            item {
+                FilterChip(
+                    selected = remainingOnly,
+                    onClick = { remainingOnly = !remainingOnly },
+                    label = { Text("Still to do · ${state.totalCount - state.completedTodayCount}") }
+                )
+            }
+            val visible = state.habits.filter { !remainingOnly || !it.completedToday }
+            if (visible.isEmpty()) {
+                item { Text("All done for today. Tap the filter to see every habit.", color = ZenTextMuted) }
+            }
+            items(visible, key = { it.entity.id }) { item ->
                 val accent = parseHexColor(item.entity.colorHex)
                 ZenCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onToggle(item.entity.id, state.todayIso) }
+                        .toggleable(value = item.completedToday, role = Role.Checkbox) {
+                            onToggle(item.entity.id, state.todayIso)
+                        }
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = if (item.completedToday) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                            contentDescription = "Toggle habit",
+                            contentDescription = null,
                             tint = if (item.completedToday) accent else ZenTextMuted
                         )
                         Spacer(Modifier.width(10.dp))
@@ -337,7 +362,12 @@ private fun TodayHabitsTab(
                                 style = MaterialTheme.typography.titleMedium,
                                 textDecoration = if (item.completedToday) TextDecoration.LineThrough else TextDecoration.None
                             )
-                            Text("🔥 ${item.currentStreak} day streak", style = MaterialTheme.typography.labelMedium)
+                            val days = item.currentStreak
+                            Text(when (days) {
+                                0 -> "Start a streak today"
+                                1 -> "1 day streak"
+                                else -> "$days day streak"
+                            }, style = MaterialTheme.typography.labelMedium)
                         }
                         IconButton(onClick = { onEdit(item) }) {
                             Icon(Icons.Default.Edit, contentDescription = "Edit habit")

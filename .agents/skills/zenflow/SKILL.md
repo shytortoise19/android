@@ -12,6 +12,7 @@ Start under app/src/main/java/com/zenflow/app. Check git status and use targeted
 - habits tracks recurring habits. majortodo manages longer-term tasks. routines groups repeatable activities. study contains topics and TopicDetail. pomodoro handles focus sessions with core audio and worker alerts.
 - analytics uses domain calculators. settings covers preferences and JSON backup. Check data/repository/BackupRepository.kt when changing persisted fields.
 - For Room schema changes inspect Entities.kt, relevant DAOs, ZenFlowDatabase.kt and di/DatabaseModule.kt. Preserve migration paths and existing encrypted data if core/security/KeystoreManager.kt cannot load a key.
+- Planner blocks, task reminders and profile times use ui/theme/TimeButton.kt (24-hour time). See core/util/PlanningInput.kt and PlanningInputTest.kt for date and same-day block validation. Open-only filters are local UI state and leave reminders visible.
 - Style A uses warm cream, forest green and subtle shelf and plant accents. Prefer ui/theme/Theme.kt and Components.kt. Keep controls legible and touch targets at least 48 dp.
 
 Run bash gradlew testDebugUnitTest assembleDebug with Android SDK 35. Check affected flows on device, including back navigation and large text.
