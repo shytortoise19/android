@@ -1,0 +1,17 @@
+---
+name: zenflow
+description: Use when modifying ZenFlow Android features, Compose screens, storage, navigation or theme. Start here to locate relevant files.
+---
+
+# ZenFlow feature map
+
+Start under app/src/main/java/com/zenflow/app. Check git status and use targeted searches for changed symbols. Read only the relevant screen and ViewModel in ui/<feature> first. PROGRESS.md is historical. Refresh this map when routing or ownership changes.
+
+- MainActivity gates ui/navigation/ZenFlowNav.kt behind ui/lock PIN or biometrics. Compact navigation covers dashboard, planner, habits and majortodo. Check drawer and wide layouts when changing routes.
+- dashboard shows daily progress and shortcuts. planner owns daily goals, journal, mood and scheduling. Check DailyPlannerViewModel and data/repository/GoogleCalendarRepository.kt for read-only calendar integration. Sync state alone does not establish account consent.
+- habits tracks recurring habits. majortodo manages longer-term tasks. routines groups repeatable activities. study contains topics and TopicDetail. pomodoro handles focus sessions with core audio and worker alerts.
+- analytics uses domain calculators. settings covers preferences and JSON backup. Check data/repository/BackupRepository.kt when changing persisted fields.
+- For Room schema changes inspect Entities.kt, relevant DAOs, ZenFlowDatabase.kt and di/DatabaseModule.kt. Preserve migration paths and existing encrypted data if core/security/KeystoreManager.kt cannot load a key.
+- Style A uses warm cream, forest green and subtle shelf and plant accents. Prefer ui/theme/Theme.kt and Components.kt. Keep controls legible and touch targets at least 48 dp.
+
+Run bash gradlew testDebugUnitTest assembleDebug with Android SDK 35. Check affected flows on device, including back navigation and large text.
