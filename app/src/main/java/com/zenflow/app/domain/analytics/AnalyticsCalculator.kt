@@ -1,5 +1,7 @@
 package com.zenflow.app.domain.analytics
 
+import com.zenflow.app.core.util.dueOn
+import com.zenflow.app.core.util.streaks
 import com.zenflow.app.core.util.DateUtils
 import com.zenflow.app.data.local.entity.DailyGoalEntity
 import com.zenflow.app.data.local.entity.HabitCompletionEntity
@@ -100,19 +102,21 @@ object AnalyticsCalculator {
 
         val habitRows = habits.map { habit ->
             val dates = completionsByHabit[habit.id].orEmpty()
-            val inPeriod = periodDays.count { dates.contains(it) }
-            val pct = if (periodDays.isNotEmpty()) ((inPeriod.toFloat() / periodDays.size) * 100f).roundToInt() else 0
+            val scheduled = periodDays.filter { habit.dueOn(java.time.LocalDate.parse(it)) }
+            val inPeriod = scheduled.count { it in dates }
+            val pct = if (scheduled.isEmpty()) 0 else (100f * inPeriod / scheduled.size).roundToInt()
+            val streaks = habit.streaks(dates, java.time.LocalDate.parse(todayIso))
             HabitAnalyticsRow(
                 habit = habit,
                 completedDates = dates,
                 periodCompletions = inPeriod,
                 periodPct = pct,
-                currentStreak = calculateCurrentStreak(dates, todayIso),
-                longestStreak = calculateLongestStreak(dates)
+                currentStreak = streaks.first,
+                longestStreak = streaks.second
             )
         }
 
-        val totalHabitPossible = habits.size * periodDays.size
+        val totalHabitPossible = habits.sumOf { h -> periodDays.count { h.dueOn(java.time.LocalDate.parse(it)) } }
         val totalHabitDone = habitRows.sumOf { it.periodCompletions }
         val overallHabitPct = if (totalHabitPossible > 0) {
             ((totalHabitDone.toFloat() / totalHabitPossible) * 100f).roundToInt()

@@ -1,5 +1,7 @@
 package com.zenflow.app.ui.dashboard
 
+import com.zenflow.app.core.util.dueOn
+import com.zenflow.app.core.util.streaks
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.zenflow.app.core.network.DailyAffirmation
@@ -117,12 +119,12 @@ class DashboardViewModel @Inject constructor(
         val completionsByHabit = completions.groupBy { it.habitId }
             .mapValues { (_, list) -> list.map { it.dateIso }.toSet() }
 
-        val todayHabitItems = habits.map { h ->
+        val todayHabitItems = habits.filter { it.dueOn(java.time.LocalDate.parse(today)) }.map { h ->
             val dates = completionsByHabit[h.id].orEmpty()
             DashboardHabitItem(
                 habit = h,
                 completedToday = today in dates,
-                streak = AnalyticsCalculator.calculateCurrentStreak(dates, today)
+                streak = h.streaks(dates, java.time.LocalDate.parse(today)).first
             )
         }
 
@@ -135,14 +137,15 @@ class DashboardViewModel @Inject constructor(
 
         val last7Days = DateUtils.lastNDaysIso(7, today)
         val habit7DayBars = last7Days.map { day ->
-            val doneOnDay = habits.count { h -> day in completionsByHabit[h.id].orEmpty() }
-            val pct = if (habits.isNotEmpty()) ((doneOnDay.toFloat() / habits.size) * 100f).roundToInt().toFloat() else 0f
+            val scheduled = habits.filter { it.dueOn(java.time.LocalDate.parse(day)) }
+            val doneOnDay = scheduled.count { h -> day in completionsByHabit[h.id].orEmpty() }
+            val pct = if (scheduled.isNotEmpty()) ((doneOnDay.toFloat() / scheduled.size) * 100f).roundToInt().toFloat() else 0f
             DailyMetricPoint(
                 dateIso = day,
                 shortLabel = DateUtils.weekdayInitial(day),
                 value = pct,
                 count = doneOnDay,
-                total = habits.size
+                total = scheduled.size
             )
         }
 

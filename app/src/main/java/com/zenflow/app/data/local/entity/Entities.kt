@@ -12,7 +12,10 @@ data class HabitEntity(
     val icon: String,
     val colorHex: String,
     val createdAt: String,
-    val isArchived: Boolean = false
+    val isArchived: Boolean = false,
+    @androidx.room.ColumnInfo(defaultValue = "'daily'") val schedule: String = "daily",
+    @androidx.room.ColumnInfo(defaultValue = "''") val routineTags: String = "",
+    val reminderTime: String? = null
 )
 
 @Entity(

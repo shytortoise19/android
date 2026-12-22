@@ -46,7 +46,6 @@ import com.zenflow.app.ui.theme.ZenTextMuted
 @Composable
 fun SettingsScreen(
     onLockNow: () -> Unit,
-    onOpenRoutines: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -141,9 +140,6 @@ fun SettingsScreen(
                         }
                     ) {
                         Text("Save profile")
-                    }
-                    OutlinedButton(onClick = onOpenRoutines, shape = RoundedCornerShape(50)) {
-                        Text("Routines")
                     }
                 }
             }

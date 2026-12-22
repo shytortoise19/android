@@ -44,8 +44,16 @@ object DatabaseModule {
             .openHelperFactory(factory)
             // Deliberately no destructive fallback: an unknown version must fail visibly
             // rather than silently deleting the user's encrypted journal data.
-            .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
+            .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
             .build()
+    }
+
+    private val MIGRATION_4_5 = object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE habits ADD COLUMN schedule TEXT NOT NULL DEFAULT 'daily'")
+            db.execSQL("ALTER TABLE habits ADD COLUMN routineTags TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE habits ADD COLUMN reminderTime TEXT")
+        }
     }
 
     private val MIGRATION_3_4 = object : Migration(3, 4) {

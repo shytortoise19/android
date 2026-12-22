@@ -258,10 +258,7 @@ private fun ZenFlowNavHost(
         composable(ZenFlowRoute.POMODORO.route) { PomodoroScreen() }
         composable(ZenFlowRoute.ANALYTICS.route) { AnalyticsScreen() }
         composable(ZenFlowRoute.SETTINGS.route) {
-            SettingsScreen(
-                onLockNow = onLockNow,
-                onOpenRoutines = { onNavigate(ZenFlowRoute.ROUTINES) }
-            )
+            SettingsScreen(onLockNow = onLockNow)
         }
     }
 }

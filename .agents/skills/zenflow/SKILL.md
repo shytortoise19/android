@@ -13,6 +13,7 @@ Start under app/src/main/java/com/zenflow/app. Check git status and use targeted
 - analytics uses domain calculators. settings covers preferences and JSON backup. Check data/repository/BackupRepository.kt when changing persisted fields.
 - For Room schema changes inspect Entities.kt, relevant DAOs, ZenFlowDatabase.kt and di/DatabaseModule.kt. Preserve migration paths and existing encrypted data if core/security/KeystoreManager.kt cannot load a key.
 - Planner blocks, task reminders and profile times use ui/theme/TimeButton.kt (24-hour time). See core/util/PlanningInput.kt and PlanningInputTest.kt for date and same-day block validation. Open-only filters are local UI state and leave reminders visible.
+- HabitSchedule.kt determines due dates and scheduled streaks. Room v5 stores daily, weekly:1,3 (ISO weekdays) or monthly:31 (clamped to month end), pipe-separated routine tags and an optional local reminder. HabitReminderWorker uses WorkManager. Keep backup fields and scheduled metrics in sync. Use updateHabit for edits to preserve check-ins.
 - Style A uses warm cream, forest green and subtle shelf and plant accents. Prefer ui/theme/Theme.kt and Components.kt. Keep controls legible and touch targets at least 48 dp.
 
 Run bash gradlew testDebugUnitTest assembleDebug with Android SDK 35. Check affected flows on device, including back navigation and large text.

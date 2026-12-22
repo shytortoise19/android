@@ -1,5 +1,6 @@
 package com.zenflow.app.worker
 
+import com.zenflow.app.core.util.dueOn
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -44,7 +45,7 @@ class DailyReminderWorker @AssistedInject constructor(
         }
 
         val today = DateUtils.todayIso()
-        val habits = habitDao.getAllHabitsOnce().filter { !it.isArchived }
+        val habits = habitDao.getAllHabitsOnce().filter { it.dueOn(java.time.LocalDate.parse(today)) }
         val completedHabitIds = habitDao.getAllCompletionsOnce()
             .filter { it.dateIso == today }
             .map { it.habitId }

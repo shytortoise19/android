@@ -43,7 +43,7 @@ import com.zenflow.app.data.local.entity.TopicNoteEntity
         TimeBlockEntity::class,
         ReminderEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class ZenFlowDatabase : RoomDatabase() {

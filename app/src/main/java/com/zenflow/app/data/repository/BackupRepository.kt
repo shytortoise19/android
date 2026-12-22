@@ -44,6 +44,9 @@ data class HabitBackupDto(
     val icon: String = "🌿",
     val color: String = "#8FAE8B",
     val createdAt: String = "",
+    val schedule: String = "daily",
+    val routineTags: String = "",
+    val reminderTime: String? = null,
     val completions: List<String> = emptyList()
 )
 
@@ -157,6 +160,7 @@ data class PomodoroBackupDto(
  */
 @Singleton
 class BackupRepository @Inject constructor(
+    private val alerts: com.zenflow.app.worker.HabitAlerts,
     private val database: ZenFlowDatabase
 ) {
     private val json = Json {
@@ -194,6 +198,9 @@ class BackupRepository @Inject constructor(
                     icon = it.icon,
                     color = it.colorHex,
                     createdAt = it.createdAt,
+                    schedule = it.schedule,
+                    routineTags = it.routineTags,
+                    reminderTime = it.reminderTime,
                     completions = habitCompletions[it.id].orEmpty()
                 )
             },
@@ -311,6 +318,7 @@ class BackupRepository @Inject constructor(
 
     suspend fun importJson(rawJson: String) = withContext(Dispatchers.IO) {
         val dto = json.decodeFromString<ZenFlowBackupDto>(rawJson)
+        val oldHabits = database.habitDao().getAllHabitsOnce()
         database.withTransaction {
             database.habitDao().deleteAllHabits()
             database.goalDao().deleteAllGoals()
@@ -327,6 +335,11 @@ class BackupRepository @Inject constructor(
                         name = h.name,
                         icon = h.icon,
                         colorHex = h.color,
+                        schedule = h.schedule,
+                        routineTags = h.routineTags,
+                        reminderTime = h.reminderTime?.takeIf { value ->
+                            value.length == 5 && runCatching { java.time.LocalTime.parse(value) }.isSuccess
+                        },
                         createdAt = h.createdAt
                     )
                 )
@@ -479,5 +492,7 @@ class BackupRepository @Inject constructor(
                 )
             }
         }
+        oldHabits.forEach { alerts.cancel(it.id) }
+        database.habitDao().getAllHabitsOnce().forEach { alerts.schedule(it) }
     }
 }
