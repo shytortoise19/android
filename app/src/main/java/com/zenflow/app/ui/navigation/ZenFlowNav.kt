@@ -38,6 +38,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -45,16 +48,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -86,10 +86,11 @@ enum class ZenFlowRoute(
     val route: String,
     val label: String,
     val icon: ImageVector,
-    val showInDrawer: Boolean = true
+    val showInDrawer: Boolean = true,
+    val shortLabel: String = label
 ) {
-    DASHBOARD("dashboard", "Dashboard", Icons.Default.Dashboard),
-    PLANNER("planner", "Daily Planner", Icons.Default.EventNote),
+    DASHBOARD("dashboard", "Dashboard", Icons.Default.Dashboard, shortLabel = "Home"),
+    PLANNER("planner", "Daily Planner", Icons.Default.EventNote, shortLabel = "Planner"),
     HABITS("habits", "Habits", Icons.Default.CheckCircle),
     MAJOR_TODO("major_todo", "Goals", Icons.Default.Star),
     STUDY("study", "Study Tracker", Icons.Default.School),
@@ -98,6 +99,15 @@ enum class ZenFlowRoute(
     SETTINGS("settings", "Settings", Icons.Default.Settings),
     POMODORO("pomodoro", "Focus Timer", Icons.Default.Timer, showInDrawer = false)
 }
+
+private val BOTTOM_BAR_ROUTES = listOf(
+    ZenFlowRoute.DASHBOARD,
+    ZenFlowRoute.PLANNER,
+    ZenFlowRoute.HABITS,
+    ZenFlowRoute.MAJOR_TODO
+)
+
+private const val TOPIC_DETAIL_ROUTE = "topic_detail/{topicId}"
 
 @Composable
 fun ZenFlowApp(onLockNow: () -> Unit) {
@@ -108,6 +118,14 @@ fun ZenFlowApp(onLockNow: () -> Unit) {
     val currentDestination = backStackEntry?.destination
     val currentRoute = ZenFlowRoute.entries.firstOrNull { it.route == currentDestination?.route }
         ?: ZenFlowRoute.DASHBOARD
+
+    val rawRoute = currentDestination?.route
+    val isDetailScreen = rawRoute == TOPIC_DETAIL_ROUTE
+    // Detail screens draw their own header with a back button, so no shell top bar there either
+    val isDashboard = currentRoute == ZenFlowRoute.DASHBOARD || isDetailScreen
+    val screenTitle = currentRoute.label
+    // Hide the bar on immersive/detail screens (focus timer, topic detail)
+    val hideBottomBar = isDetailScreen || currentRoute == ZenFlowRoute.POMODORO
 
     fun navigateTo(route: ZenFlowRoute) {
         navController.navigate(route.route) {
@@ -131,7 +149,7 @@ fun ZenFlowApp(onLockNow: () -> Unit) {
                     containerColor = ZenBackground,
                     modifier = Modifier.weight(1f),
                     topBar = {
-                        if (currentRoute != ZenFlowRoute.DASHBOARD) {
+                        if (!isDashboard) {
                             Surface(color = ZenBackground) {
                                 Box(
                                     modifier = Modifier
@@ -161,7 +179,7 @@ fun ZenFlowApp(onLockNow: () -> Unit) {
                                         )
                                     }
                                     Text(
-                                        text = currentRoute.label,
+                                        text = screenTitle,
                                         style = MaterialTheme.typography.titleMedium,
                                         modifier = Modifier.align(Alignment.Center)
                                     )
@@ -191,75 +209,98 @@ fun ZenFlowApp(onLockNow: () -> Unit) {
                 )
             }
         } else {
-            // Collapsible right-side navigation drawer on smaller screens
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                ModalNavigationDrawer(
-                    drawerState = drawerState,
-                    drawerContent = {
-                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                            ModalDrawerSheet(
-                                drawerContainerColor = ZenSurface,
-                                modifier = Modifier.width(240.dp)
-                            ) {
-                                RightVerticalNavContent(
-                                    currentRoute = currentRoute,
-                                    onSelect = { dest ->
-                                        scope.launch { drawerState.close() }
-                                        navigateTo(dest)
+            // Compact screens: bottom bar for the main destinations, drawer for the rest
+            ModalNavigationDrawer(
+                drawerState = drawerState,
+                gesturesEnabled = drawerState.isOpen,
+                drawerContent = {
+                    ModalDrawerSheet(
+                        drawerContainerColor = ZenSurface,
+                        modifier = Modifier.width(260.dp)
+                    ) {
+                        RightVerticalNavContent(
+                            currentRoute = currentRoute,
+                            onSelect = { dest ->
+                                scope.launch { drawerState.close() }
+                                navigateTo(dest)
+                            }
+                        )
+                    }
+                }
+            ) {
+                Scaffold(
+                    containerColor = ZenBackground,
+                    topBar = {
+                        if (!isDashboard) {
+                            Surface(color = ZenBackground) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .statusBarsPadding()
+                                        .height(56.dp)
+                                        .padding(horizontal = 4.dp)
+                                ) {
+                                    IconButton(
+                                        onClick = { navigateTo(ZenFlowRoute.DASHBOARD) },
+                                        modifier = Modifier.align(Alignment.CenterStart)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Home,
+                                            contentDescription = "Go to Dashboard",
+                                            tint = ZenForest
+                                        )
                                     }
+                                    Text(
+                                        text = screenTitle,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        modifier = Modifier.align(Alignment.Center)
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    bottomBar = {
+                        if (!hideBottomBar) {
+                            NavigationBar(containerColor = ZenSurface) {
+                                BOTTOM_BAR_ROUTES.forEach { dest ->
+                                    val selected = currentRoute == dest
+                                    NavigationBarItem(
+                                        selected = selected,
+                                        onClick = { navigateTo(dest) },
+                                        icon = { Icon(dest.icon, contentDescription = null) },
+                                        label = { Text(dest.shortLabel, maxLines = 1) },
+                                        colors = NavigationBarItemDefaults.colors(
+                                            selectedIconColor = ZenForest,
+                                            selectedTextColor = ZenForest,
+                                            indicatorColor = ZenSurfaceVariant,
+                                            unselectedIconColor = ZenTextMuted,
+                                            unselectedTextColor = ZenTextMuted
+                                        )
+                                    )
+                                }
+                                NavigationBarItem(
+                                    selected = currentRoute !in BOTTOM_BAR_ROUTES,
+                                    onClick = { scope.launch { drawerState.open() } },
+                                    icon = { Icon(Icons.Default.Menu, contentDescription = null) },
+                                    label = { Text("More", maxLines = 1) },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = ZenForest,
+                                        selectedTextColor = ZenForest,
+                                        indicatorColor = ZenSurfaceVariant,
+                                        unselectedIconColor = ZenTextMuted,
+                                        unselectedTextColor = ZenTextMuted
+                                    )
                                 )
                             }
                         }
                     }
-                ) {
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        Scaffold(
-                            containerColor = ZenBackground,
-                            topBar = {
-                                Surface(color = ZenBackground) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .statusBarsPadding()
-                                            .height(46.dp)
-                                            .padding(horizontal = 6.dp)
-                                    ) {
-                                        if (currentRoute != ZenFlowRoute.DASHBOARD) {
-                                            IconButton(
-                                                onClick = { navigateTo(ZenFlowRoute.DASHBOARD) },
-                                                modifier = Modifier.align(Alignment.CenterStart)
-                                            ) {
-                                                Icon(
-                                                    Icons.Default.Home,
-                                                    contentDescription = "Quick Dashboard",
-                                                    tint = ZenForest
-                                                )
-                                            }
-                                            Text(
-                                                text = currentRoute.label,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                modifier = Modifier.align(Alignment.Center)
-                                            )
-                                        }
-                                        // Right-side drawer toggle
-                                        IconButton(
-                                            onClick = { scope.launch { drawerState.open() } },
-                                            modifier = Modifier.align(Alignment.CenterEnd)
-                                        ) {
-                                            Icon(Icons.Default.Menu, contentDescription = "Open right menu")
-                                        }
-                                    }
-                                }
-                            }
-                        ) { innerPadding ->
-                            ZenFlowNavHost(
-                                navController = navController,
-                                modifier = Modifier.padding(innerPadding),
-                                onNavigate = ::navigateTo,
-                                onLockNow = onLockNow
-                            )
-                        }
-                    }
+                ) { innerPadding ->
+                    ZenFlowNavHost(
+                        navController = navController,
+                        modifier = Modifier.padding(innerPadding),
+                        onNavigate = ::navigateTo,
+                        onLockNow = onLockNow
+                    )
                 }
             }
         }
@@ -339,7 +380,7 @@ private fun RightVerticalNavContent(
                 )
             },
             modifier = Modifier
-                .height(44.dp)
+                .height(48.dp)
                 .padding(horizontal = 10.dp, vertical = 1.dp)
         )
     }

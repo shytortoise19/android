@@ -64,6 +64,7 @@ import com.zenflow.app.core.util.DateUtils
 import com.zenflow.app.ui.theme.ActivityHeatmapGrid
 import com.zenflow.app.ui.theme.ZenBackground
 import com.zenflow.app.ui.theme.ZenCard
+import com.zenflow.app.ui.theme.ZenDeleteButton
 import com.zenflow.app.ui.theme.ZenForest
 import com.zenflow.app.ui.theme.ZenGold
 import com.zenflow.app.ui.theme.ZenProgressRing
@@ -341,9 +342,10 @@ private fun TodayHabitsTab(
                         IconButton(onClick = { onEdit(item) }) {
                             Icon(Icons.Default.Edit, contentDescription = "Edit habit")
                         }
-                        IconButton(onClick = { onDelete(item.entity.id) }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Delete habit", tint = ZenRose)
-                        }
+                        ZenDeleteButton(
+    contentDescription = "Delete habit",
+    onConfirm = { onDelete(item.entity.id) }
+)
                     }
                 }
             }

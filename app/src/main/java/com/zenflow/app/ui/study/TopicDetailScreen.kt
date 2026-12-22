@@ -59,6 +59,7 @@ import com.zenflow.app.core.util.DateUtils
 import com.zenflow.app.domain.study.StudyActivityCalculator
 import com.zenflow.app.ui.theme.ZenBackground
 import com.zenflow.app.ui.theme.ZenCard
+import com.zenflow.app.ui.theme.ZenDeleteButton
 import com.zenflow.app.ui.theme.ZenForest
 import com.zenflow.app.ui.theme.ZenRose
 import com.zenflow.app.ui.theme.ZenSurfaceVariant
@@ -198,9 +199,10 @@ private fun TopicOverviewTab(
                         IconButton(onClick = { isEditing = !isEditing }) {
                             Icon(Icons.Default.Edit, contentDescription = "Edit topic")
                         }
-                        IconButton(onClick = onDeleteTopic) {
-                            Icon(Icons.Default.Delete, contentDescription = "Delete topic", tint = ZenRose)
-                        }
+                        ZenDeleteButton(
+    contentDescription = "Delete topic",
+    onConfirm = onDeleteTopic
+)
                     }
                 }
                 Text("Created: ${topic.createdAtIso}", style = MaterialTheme.typography.labelMedium)
@@ -401,9 +403,10 @@ private fun TopicNotesTab(
                             content = note.content
                             showForm = true
                         }) { Icon(Icons.Default.Edit, contentDescription = "Edit note") }
-                        IconButton(onClick = { onDeleteNote(note.id) }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Delete note", tint = ZenRose)
-                        }
+                        ZenDeleteButton(
+    contentDescription = "Delete note",
+    onConfirm = { onDeleteNote(note.id) }
+)
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(note.content, style = MaterialTheme.typography.bodyMedium)
@@ -554,9 +557,10 @@ private fun TopicSourcesTab(
                             description = res.description
                             showForm = true
                         }) { Icon(Icons.Default.Edit, contentDescription = "Edit resource") }
-                        IconButton(onClick = { onDeleteResource(res.id) }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Delete resource", tint = ZenRose)
-                        }
+                        ZenDeleteButton(
+    contentDescription = "Delete resource",
+    onConfirm = { onDeleteResource(res.id) }
+)
                     }
                     if (res.description.isNotBlank()) {
                         Spacer(Modifier.height(4.dp))
@@ -711,9 +715,10 @@ private fun TopicHistoryTab(
                             notes = session.notes
                             showForm = true
                         }) { Icon(Icons.Default.Edit, contentDescription = "Edit session") }
-                        IconButton(onClick = { onDeleteSession(session.id) }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Delete session", tint = ZenRose)
-                        }
+                        ZenDeleteButton(
+    contentDescription = "Delete session",
+    onConfirm = { onDeleteSession(session.id) }
+)
                     }
                     if (session.summary.isNotBlank()) {
                         Spacer(Modifier.height(4.dp))

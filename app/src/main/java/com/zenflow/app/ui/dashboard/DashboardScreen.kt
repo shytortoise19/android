@@ -115,7 +115,7 @@ fun DashboardScreen(
                         Text("Word of the Day", style = MaterialTheme.typography.labelMedium)
                         IconButton(
                             onClick = { viewModel.loadWordOfTheDay(forceRefresh = true) },
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(40.dp)
                         ) {
                             Icon(Icons.Default.Refresh, contentDescription = "Refresh word", modifier = Modifier.size(16.dp))
                         }
@@ -153,7 +153,7 @@ fun DashboardScreen(
                         Row {
                             IconButton(
                                 onClick = viewModel::toggleStarCurrentAffirmation,
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(40.dp)
                             ) {
                                 Icon(
                                     imageVector = if (state.isAffirmationStarred) Icons.Default.Star else Icons.Default.StarBorder,
@@ -164,7 +164,7 @@ fun DashboardScreen(
                             }
                             IconButton(
                                 onClick = { viewModel.loadAffirmation(forceRefresh = true) },
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(40.dp)
                             ) {
                                 Icon(Icons.Default.Refresh, contentDescription = "Refresh affirmation", modifier = Modifier.size(16.dp))
                             }

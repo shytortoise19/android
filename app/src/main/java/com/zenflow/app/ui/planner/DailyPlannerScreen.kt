@@ -64,6 +64,7 @@ import com.zenflow.app.ui.theme.PastelMint
 import com.zenflow.app.ui.theme.PriorityBadge
 import com.zenflow.app.ui.theme.ZenBorder
 import com.zenflow.app.ui.theme.ZenCard
+import com.zenflow.app.ui.theme.ZenDeleteButton
 import com.zenflow.app.ui.theme.ZenForest
 import com.zenflow.app.ui.theme.ZenGold
 import com.zenflow.app.ui.theme.ZenMint
@@ -296,9 +297,10 @@ fun DailyPlannerScreen(viewModel: DailyPlannerViewModel = hiltViewModel()) {
                                 color = if (block.completed) ZenTextMuted else MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f)
                             )
-                            IconButton(onClick = { viewModel.deleteTimeBlock(block.id) }) {
-                                Icon(Icons.Default.Delete, contentDescription = "Delete block", tint = ZenRose)
-                            }
+                            ZenDeleteButton(
+    contentDescription = "Delete block",
+    onConfirm = { viewModel.deleteTimeBlock(block.id) }
+)
                         }
                         if (idx < state.timeBlocks.lastIndex) {
                             HorizontalDivider(color = ZenBorder)
@@ -462,9 +464,10 @@ fun DailyPlannerScreen(viewModel: DailyPlannerViewModel = hiltViewModel()) {
                             goalPriority = goal.priority
                             showGoalForm = true
                         }) { Icon(Icons.Default.Edit, contentDescription = "Edit goal") }
-                        IconButton(onClick = { viewModel.deleteGoal(goal.id) }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Delete goal", tint = ZenRose)
-                        }
+                        ZenDeleteButton(
+    contentDescription = "Delete goal",
+    onConfirm = { viewModel.deleteGoal(goal.id) }
+)
                     }
                 }
             }
