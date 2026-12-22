@@ -7,6 +7,8 @@ import com.zenflow.app.data.local.dao.GoalDao
 import com.zenflow.app.data.local.dao.JournalDao
 import com.zenflow.app.data.local.dao.ReminderDao
 import com.zenflow.app.data.local.dao.TimeBlockDao
+import com.zenflow.app.data.repository.GoogleCalendarEvent
+import com.zenflow.app.data.repository.GoogleCalendarRepository
 import com.zenflow.app.data.local.entity.DailyGoalEntity
 import com.zenflow.app.data.local.entity.JournalEntryEntity
 import com.zenflow.app.data.local.entity.ReminderEntity
@@ -41,6 +43,10 @@ data class DailyPlannerUiState(
     val goalPct: Int = 0,
     val bannerDismissed: Boolean = false,
     val timeBlocks: List<TimeBlockEntity> = emptyList(),
+    val calendarEvents: List<GoogleCalendarEvent> = emptyList(),
+    val calendarConnected: Boolean = false,
+    val calendarSyncing: Boolean = false,
+    val calendarError: String? = null,
     val upcomingEvent: UpcomingEventUi? = null,
     val isNearBedtime: Boolean = false,
     val todayJournal: JournalEntryEntity? = null
@@ -52,10 +58,37 @@ class DailyPlannerViewModel @Inject constructor(
     private val timeBlockDao: TimeBlockDao,
     private val journalDao: JournalDao,
     private val reminderDao: ReminderDao,
+    private val calendarRepository: GoogleCalendarRepository,
     preferencesRepository: UserPreferencesRepository
 ) : ViewModel() {
 
     private val bannerDismissed = MutableStateFlow(false)
+    private val calendarEvents = MutableStateFlow<List<GoogleCalendarEvent>>(emptyList())
+    private val calendarConnected = MutableStateFlow(false)
+    private val calendarSyncing = MutableStateFlow(false)
+    private val calendarError = MutableStateFlow<String?>(null)
+
+    fun syncCalendar(accessToken: String) {
+        if (accessToken.isBlank()) return
+        viewModelScope.launch {
+            calendarSyncing.value = true
+            calendarError.value = null
+            try {
+                calendarEvents.value = calendarRepository.getEvents(accessToken, DateUtils.todayIso())
+                calendarConnected.value = true
+            } catch (error: Exception) {
+                calendarError.value = error.message ?: "Couldn't sync Google Calendar."
+            } finally {
+                calendarSyncing.value = false
+            }
+        }
+    }
+
+    fun disconnectCalendar() {
+        calendarEvents.value = emptyList()
+        calendarConnected.value = false
+        calendarError.value = null
+    }
 
     private val plannerExtras = combine(
         reminderDao.observeAllReminders(),
@@ -69,8 +102,12 @@ class DailyPlannerViewModel @Inject constructor(
         bannerDismissed,
         timeBlockDao.observeBlocksForDate(DateUtils.todayIso()),
         journalDao.observeEntryForDate(DateUtils.todayIso()),
-        plannerExtras
-    ) { allGoals, dismissed, blocks, journal, extras ->
+        plannerExtras,
+        calendarEvents,
+        calendarConnected,
+        calendarSyncing,
+        calendarError
+    ) { allGoals, dismissed, blocks, journal, extras, events, connected, syncing, syncError ->
         val today = DateUtils.todayIso()
         val yesterday = DateUtils.yesterdayIso(today)
         val priorityRank = mapOf("high" to 0, "medium" to 1, "low" to 2)
@@ -129,6 +166,10 @@ class DailyPlannerViewModel @Inject constructor(
             goalPct = pct,
             bannerDismissed = dismissed,
             timeBlocks = sortedBlocks,
+            calendarEvents = events,
+            calendarConnected = connected,
+            calendarSyncing = syncing,
+            calendarError = syncError,
             upcomingEvent = upcoming,
             isNearBedtime = nearBedtime,
             todayJournal = journal

@@ -19,6 +19,7 @@ coroutines = "1.9.0"
 kotlinxSerialization = "1.7.3"
 vico = "1.15.0"
 junit = "4.13.2"
+googleServicesAuth = "22.0.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -61,6 +62,7 @@ vico-compose-m3 = { group = "com.patrykandpatrick.vico", name = "compose-m3", ve
 vico-core = { group = "com.patrykandpatrick.vico", name = "core", version.ref = "vico" }
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+play-services-auth = { group = "com.google.android.gms", name = "play-services-auth", version.ref = "googleServicesAuth" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
