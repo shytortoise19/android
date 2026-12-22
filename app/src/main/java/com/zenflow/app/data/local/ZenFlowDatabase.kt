@@ -35,6 +35,7 @@ import com.zenflow.app.data.local.entity.TopicNoteEntity
         RoutineStepEntity::class,
         RoutineCompletionEntity::class,
         StudyTopicEntity::class,
+        com.zenflow.app.data.local.entity.StudyRecord::class,
         StudySessionEntity::class,
         TopicNoteEntity::class,
         StudyResourceEntity::class,
@@ -43,7 +44,7 @@ import com.zenflow.app.data.local.entity.TopicNoteEntity
         TimeBlockEntity::class,
         ReminderEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class ZenFlowDatabase : RoomDatabase() {

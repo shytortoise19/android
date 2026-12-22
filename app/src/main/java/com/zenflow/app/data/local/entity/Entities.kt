@@ -223,3 +223,12 @@ data class ReminderEntity(
     val enabled: Boolean = true,
     val createdAtMillis: Long = System.currentTimeMillis()
 )
+
+@Entity(tableName = "study_records")
+data class StudyRecord(
+    @PrimaryKey val id: String,
+    val dateIso: String,
+    val kind: String,
+    val topicId: String,
+    val value: String
+)

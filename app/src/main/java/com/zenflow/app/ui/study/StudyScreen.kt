@@ -1,5 +1,6 @@
 package com.zenflow.app.ui.study
 
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -73,6 +74,7 @@ import com.zenflow.app.ui.theme.ZenTextMuted
 
 @Composable
 fun StudyScreen(
+    studyActions: @Composable () -> Unit,
     onOpenTopicDetail: (String) -> Unit,
     viewModel: StudyViewModel = hiltViewModel()
 ) {
@@ -121,6 +123,8 @@ fun StudyScreen(
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item { studyActions() }
+
         // Summary Metrics Card (Total Topics, In Progress, Mastered, Total Study Time)
         item {
             Spacer(Modifier.height(4.dp))
@@ -218,7 +222,7 @@ fun StudyScreen(
                         dayLabels.forEach { lbl ->
                             Box(
                                 contentAlignment = Alignment.Center,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(if (state.heatmapMode == HeatmapMode.MONTHLY) 36.dp else 22.dp)
                             ) {
                                 Text(lbl, style = MaterialTheme.typography.labelMedium)
                             }
@@ -235,7 +239,7 @@ fun StudyScreen(
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 week.forEach { cell ->
                                     if (cell == null) {
-                                        Spacer(Modifier.size(16.dp))
+                                        Spacer(Modifier.size(if (state.heatmapMode == HeatmapMode.MONTHLY) 36.dp else 22.dp))
                                     } else {
                                         val bg = when (cell.intensityLevel) {
                                             0 -> ZenSurfaceVariant
@@ -247,7 +251,7 @@ fun StudyScreen(
                                         val isSelected = cell.dateIso == selectedIso
                                         Box(
                                             modifier = Modifier
-                                                .size(16.dp)
+                                                .size(if (state.heatmapMode == HeatmapMode.MONTHLY) 36.dp else 22.dp)
                                                 .clip(RoundedCornerShape(4.dp))
                                                 .background(bg)
                                                 .border(
@@ -255,8 +259,15 @@ fun StudyScreen(
                                                     color = if (isSelected) ZenTerracotta else Color.Transparent,
                                                     shape = RoundedCornerShape(4.dp)
                                                 )
-                                                .clickable { viewModel.selectDate(cell.dateIso) }
-                                        )
+                                                .clickable(onClickLabel = "${cell.dateIso}, ${cell.totalMinutes} minutes") { viewModel.selectDate(cell.dateIso) }
+                                        ) {
+                                            if (state.heatmapMode == HeatmapMode.MONTHLY) {
+                                                Text(cell.dateIso.takeLast(2).trimStart('0'),
+                                                    modifier = Modifier.align(Alignment.Center),
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = if (cell.intensityLevel >= 3) Color.White else MaterialTheme.colorScheme.onSurface)
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -299,12 +310,17 @@ fun StudyScreen(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = ZenForest
                             )
-                            if (detail.topicsStudied.isNotEmpty()) {
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    "Topics: ${detail.topicsStudied.joinToString(", ")}",
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
+                            val topics = state.allTopics.associateBy { it.id }
+                            val subjects = detail.sessions.groupBy { entry ->
+                                topics[entry.session.topicId]?.subject?.ifBlank { entry.topicName } ?: entry.topicName
+                            }
+                            if (detail.sessions.isNotEmpty()) HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                            if (subjects.isEmpty()) Text("No study logged", color = ZenTextMuted)
+                            subjects.forEach { (subject, entries) ->
+                                val minutes = entries.sumOf { it.session.durationMinutes }
+                                Text("$subject · ${StudyActivityCalculator.formatDuration(minutes)}")
+                                Text(entries.map { it.topicName }.distinct().joinToString(", "),
+                                    style = MaterialTheme.typography.labelMedium)
                             }
                             detail.sessions.forEach { item ->
                                 if (item.session.summary.isNotBlank() || item.session.notes.isNotBlank()) {

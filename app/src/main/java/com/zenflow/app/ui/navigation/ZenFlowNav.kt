@@ -223,6 +223,8 @@ private fun ZenFlowNavHost(
     onNavigate: (ZenFlowRoute) -> Unit,
     onLockNow: () -> Unit
 ) {
+    val timer = androidx.hilt.navigation.compose.hiltViewModel<com.zenflow.app.ui.pomodoro.PomodoroViewModel>()
+    val coach = androidx.hilt.navigation.compose.hiltViewModel<com.zenflow.app.ui.study.StudyPlanViewModel>()
     NavHost(
         navController = navController,
         startDestination = ZenFlowRoute.DASHBOARD.route,
@@ -232,6 +234,11 @@ private fun ZenFlowNavHost(
     ) {
         composable(ZenFlowRoute.DASHBOARD.route) {
             DashboardScreen(
+                studyActions = {
+                    com.zenflow.app.ui.study.StudyActions(coach, timer, compact = true,
+                        openTimer = { onNavigate(ZenFlowRoute.POMODORO) },
+                        openHabits = { onNavigate(ZenFlowRoute.HABITS) })
+                },
                 onNavigateToPomodoro = { onNavigate(ZenFlowRoute.POMODORO) },
                 onNavigateToHabits = { onNavigate(ZenFlowRoute.HABITS) },
                 onNavigateToGoals = { onNavigate(ZenFlowRoute.PLANNER) },
@@ -244,6 +251,10 @@ private fun ZenFlowNavHost(
         composable(ZenFlowRoute.ROUTINES.route) { RoutinesScreen() }
         composable(ZenFlowRoute.STUDY.route) {
             StudyScreen(
+                studyActions = {
+                    com.zenflow.app.ui.study.StudyActions(coach, timer, compact = false,
+                        openTimer = { onNavigate(ZenFlowRoute.POMODORO) })
+                },
                 onOpenTopicDetail = { topicId ->
                     navController.navigate("topic_detail/$topicId")
                 }
@@ -255,7 +266,7 @@ private fun ZenFlowNavHost(
         ) {
             TopicDetailScreen(onBack = { navController.popBackStack() })
         }
-        composable(ZenFlowRoute.POMODORO.route) { PomodoroScreen() }
+        composable(ZenFlowRoute.POMODORO.route) { PomodoroScreen(timer) }
         composable(ZenFlowRoute.ANALYTICS.route) { AnalyticsScreen() }
         composable(ZenFlowRoute.SETTINGS.route) {
             SettingsScreen(onLockNow = onLockNow)

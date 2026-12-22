@@ -70,6 +70,7 @@ import com.zenflow.app.ui.theme.moodOptionFor
 
 @Composable
 fun DashboardScreen(
+    studyActions: @Composable () -> Unit,
     onNavigateToPomodoro: () -> Unit,
     onNavigateToHabits: () -> Unit,
     onNavigateToGoals: () -> Unit,
@@ -102,6 +103,8 @@ fun DashboardScreen(
                 )
             }
         }
+
+        item { studyActions() }
 
         // Word of the Day & Daily Affirmation side-by-side at top of Dashboard
         item {

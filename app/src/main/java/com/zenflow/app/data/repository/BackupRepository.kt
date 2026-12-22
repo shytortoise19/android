@@ -1,5 +1,6 @@
 package com.zenflow.app.data.repository
 
+import com.zenflow.app.data.local.entity.StudyRecord
 import androidx.room.withTransaction
 import com.zenflow.app.data.local.ZenFlowDatabase
 import com.zenflow.app.data.local.entity.DailyGoalEntity
@@ -30,12 +31,16 @@ data class ZenFlowBackupDto(
     val majorTodos: List<MajorTodoBackupDto> = emptyList(),
     val routines: RoutinesBackupDto = RoutinesBackupDto(),
     val studyTopics: List<StudyTopicBackupDto> = emptyList(),
+    val studyRecords: List<StudyRecordDto> = emptyList(),
     val studySessions: List<StudySessionBackupDto> = emptyList(),
     val topicNotes: List<TopicNoteBackupDto> = emptyList(),
     val studyResources: List<StudyResourceBackupDto> = emptyList(),
     val journal: List<JournalBackupDto> = emptyList(),
     val pomodoro: List<PomodoroBackupDto> = emptyList()
 )
+
+@Serializable
+data class StudyRecordDto(val id: String, val dateIso: String, val kind: String, val topicId: String, val value: String)
 
 @Serializable
 data class HabitBackupDto(
@@ -190,7 +195,10 @@ class BackupRepository @Inject constructor(
         val pomodoro = database.pomodoroDao().getAllSessionsOnce()
 
         val dto = ZenFlowBackupDto(
-            schemaVersion = 2,
+            schemaVersion = 3,
+            studyRecords = database.studyDao().recordsOnce().map {
+                StudyRecordDto(it.id, it.dateIso, it.kind, it.topicId, it.value)
+            },
             habits = habits.map {
                 HabitBackupDto(
                     id = it.id,
@@ -325,6 +333,10 @@ class BackupRepository @Inject constructor(
             database.majorTodoDao().deleteAllTodos()
             database.routineDao().deleteAllSteps()
             database.studyDao().deleteAllTopics()
+            database.studyDao().clearRecords()
+            dto.studyRecords.forEach {
+                database.studyDao().saveRecord(StudyRecord(it.id, it.dateIso, it.kind, it.topicId, it.value))
+            }
             database.journalDao().deleteAllEntries()
             database.pomodoroDao().deleteAllSessions()
 

@@ -29,6 +29,7 @@ class DailyReminderWorker @AssistedInject constructor(
     @Assisted params: WorkerParameters,
     private val preferencesRepository: UserPreferencesRepository,
     private val habitDao: HabitDao,
+    private val studyDao: com.zenflow.app.data.local.dao.StudyDao,
     private val goalDao: GoalDao
 ) : CoroutineWorker(context, params) {
 
@@ -53,12 +54,31 @@ class DailyReminderWorker @AssistedInject constructor(
         val pendingHabits = habits.count { it.id !in completedHabitIds }
         val pendingGoals = goalDao.getAllGoalsOnce().count { it.dateIso == today && !it.completed }
 
-        if (pendingHabits == 0 && pendingGoals == 0) return Result.success()
+        val day = java.time.LocalDate.parse(today)
+        val log = com.zenflow.app.domain.study.StudyLog(
+            topics = studyDao.getAllTopicsOnce(), sessions = studyDao.getAllSessionsOnce()
+        )
+        val revisions = log.revisions(day)
+        val sunday = day.dayOfWeek == java.time.DayOfWeek.SUNDAY &&
+            studyDao.recordsOnce().none { it.id == "review-${day.minusDays(6)}" }
+        val reminders = buildList {
+            if (revisions.isNotEmpty()) add("Review ${revisions.first().topic.topic}" +
+                if (revisions.size > 1) " and ${revisions.size - 1} more" else "")
+            if (sunday) add("Take 5 minutes for your weekly review")
+            if (pendingHabits > 0 || pendingGoals > 0) add("$pendingHabits habits and $pendingGoals goals left")
+        }
+        if (reminders.isEmpty()) return Result.success()
+        val message = reminders.joinToString(" · ")
+        val open = android.app.PendingIntent.getActivity(context, 0,
+            android.content.Intent(context, com.zenflow.app.MainActivity::class.java),
+            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
 
         val notification = NotificationCompat.Builder(context, ZenFlowApplication.CHANNEL_REMINDERS)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("ZenFlow Daily Check-in")
-            .setContentText("You have $pendingHabits habits and $pendingGoals goals remaining today.")
+            .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setContentIntent(open)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
             .build()

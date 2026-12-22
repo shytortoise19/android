@@ -44,8 +44,14 @@ object DatabaseModule {
             .openHelperFactory(factory)
             // Deliberately no destructive fallback: an unknown version must fail visibly
             // rather than silently deleting the user's encrypted journal data.
-            .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+            .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
             .build()
+    }
+
+    private val MIGRATION_5_6 = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("CREATE TABLE study_records (id TEXT NOT NULL PRIMARY KEY, dateIso TEXT NOT NULL, kind TEXT NOT NULL, topicId TEXT NOT NULL, value TEXT NOT NULL)")
+        }
     }
 
     private val MIGRATION_4_5 = object : Migration(4, 5) {

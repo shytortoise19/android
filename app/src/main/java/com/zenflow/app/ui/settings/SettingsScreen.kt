@@ -66,6 +66,10 @@ fun SettingsScreen(
     }
     var confirmImport by remember { mutableStateOf(false) }
 
+    val notificationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted -> viewModel.setRemindersEnabled(granted) }
+
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
@@ -219,11 +223,15 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Daily Wellness Reminders", style = MaterialTheme.typography.titleMedium)
-                        Text("Get a daily check-in notification", style = MaterialTheme.typography.labelMedium, color = ZenTextMuted)
+                        Text("Daily goals, habits, study revisions and Sunday reviews", style = MaterialTheme.typography.labelMedium, color = ZenTextMuted)
                     }
                     Switch(
                         checked = state.security.remindersEnabled,
-                        onCheckedChange = viewModel::setRemindersEnabled
+                        onCheckedChange = { enabled ->
+                            if (enabled && android.os.Build.VERSION.SDK_INT >= 33) {
+                                notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                            } else viewModel.setRemindersEnabled(enabled)
+                        }
                     )
                 }
             }

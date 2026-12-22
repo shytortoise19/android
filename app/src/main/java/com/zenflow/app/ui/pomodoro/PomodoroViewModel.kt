@@ -1,6 +1,9 @@
 package com.zenflow.app.ui.pomodoro
 
 import android.content.Context
+import com.zenflow.app.data.local.entity.StudyRecord
+import com.zenflow.app.domain.study.BLOCK_MINUTES
+import com.zenflow.app.domain.study.title
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -131,6 +134,7 @@ class PomodoroViewModel @Inject constructor(
         viewModelScope.launch {
             val work = preferencesRepository.pomodoroWorkMinutes.first()
             val brk = preferencesRepository.pomodoroBreakMinutes.first()
+            if (runtime.value.phase != PomodoroPhase.IDLE) return@launch
             runtime.value = runtime.value.copy(
                 totalSessionMinutes = work,
                 breakMinutes = brk,
@@ -177,6 +181,28 @@ class PomodoroViewModel @Inject constructor(
     fun selectStudyTopic(topicId: String) {
         if (runtime.value.phase == PomodoroPhase.IDLE) {
             runtime.value = runtime.value.copy(selectedStudyTopicId = topicId)
+        }
+    }
+
+    fun startStudy(topic: StudyTopicEntity, short: Boolean) {
+        if (runtime.value.phase != PomodoroPhase.IDLE) return
+        val minutes = if (short) 2 else BLOCK_MINUTES
+        runtime.value = runtime.value.copy(
+            totalSessionMinutes = minutes, secondsLeft = minutes * 60,
+            totalPhaseSeconds = minutes * 60, taskLabel = topic.title(),
+            isStudyTagged = true, selectedStudyTopicId = topic.id
+        )
+        startOrPause()
+    }
+
+    fun stopEarly(reason: String?) {
+        val current = runtime.value
+        reset()
+        if (reason != null && current.phase == PomodoroPhase.WORK) {
+            viewModelScope.launch {
+                studyDao.saveRecord(StudyRecord(UUID.randomUUID().toString(), DateUtils.todayIso(),
+                    "stop", current.selectedStudyTopicId.orEmpty(), reason))
+            }
         }
     }
 

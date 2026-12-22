@@ -1,5 +1,6 @@
 package com.zenflow.app.data.local.dao
 
+import com.zenflow.app.data.local.entity.StudyRecord
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
@@ -60,6 +61,21 @@ interface RoutineDao {
 
 @Dao
 interface StudyDao {
+    @Query("SELECT * FROM study_records ORDER BY rowid")
+    fun observeRecords(): Flow<List<StudyRecord>>
+
+    @Query("SELECT * FROM study_records ORDER BY rowid")
+    suspend fun recordsOnce(): List<StudyRecord>
+
+    @androidx.room.Upsert
+    suspend fun saveRecord(record: StudyRecord)
+
+    @Query("DELETE FROM study_records WHERE id = :id")
+    suspend fun deleteRecord(id: String)
+
+    @Query("DELETE FROM study_records")
+    suspend fun clearRecords()
+
     @Query("SELECT * FROM study_topics ORDER BY updatedAtMillis DESC, createdAtIso DESC")
     fun observeAllTopics(): Flow<List<StudyTopicEntity>>
 
@@ -72,7 +88,7 @@ interface StudyDao {
     @Query("SELECT * FROM study_topics")
     suspend fun getAllTopicsOnce(): List<StudyTopicEntity>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @androidx.room.Upsert
     suspend fun upsertTopic(topic: StudyTopicEntity)
 
     @Query("DELETE FROM study_topics WHERE id = :id")
