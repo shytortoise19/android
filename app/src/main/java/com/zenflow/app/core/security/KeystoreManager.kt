@@ -12,6 +12,11 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.inject.Inject
 import javax.inject.Singleton
 
+class DatabaseKeyException(
+    message: String,
+    cause: Throwable? = null
+) : Exception(message, cause)
+
 /**
  * Manages an AES-256-GCM master key in AndroidKeyStore to wrap and unwrap
  * the SQLCipher database passphrase without storing raw secrets on disk.
@@ -39,19 +44,61 @@ class KeystoreManager @Inject constructor() {
         return Base64.encodeToString(combined, Base64.NO_WRAP)
     }
 
+    /**
+     * Unwraps a passphrase with the existing Keystore key. Never creates a replacement key:
+     * a new key cannot read data that was wrapped by the previous one.
+     */
     fun decryptPassphrase(encodedPayload: String): ByteArray {
-        val combined = Base64.decode(encodedPayload, Base64.NO_WRAP)
+        val key = existingMasterKey()
+            ?: throw DatabaseKeyException("The database key in Android Keystore is missing.")
+        val combined = try {
+            Base64.decode(encodedPayload, Base64.NO_WRAP)
+        } catch (error: IllegalArgumentException) {
+            throw DatabaseKeyException("The stored database passphrase is corrupt.", error)
+        }
+        if (combined.size < 2) {
+            throw DatabaseKeyException("The stored database passphrase is corrupt.")
+        }
         val ivLength = combined[0].toInt() and 0xFF
+        if (ivLength == 0 || combined.size <= 1 + ivLength) {
+            throw DatabaseKeyException("The stored database passphrase is corrupt.")
+        }
         val iv = combined.copyOfRange(1, 1 + ivLength)
         val ciphertext = combined.copyOfRange(1 + ivLength, combined.size)
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, getOrCreateSecretKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
-        return cipher.doFinal(ciphertext)
+        try {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+            return cipher.doFinal(ciphertext)
+        } catch (error: Exception) {
+            throw DatabaseKeyException("The database passphrase could not be unwrapped.", error)
+        }
+    }
+
+    fun discardMasterKey() {
+        try {
+            if (keyStore.containsAlias(KEY_ALIAS)) {
+                keyStore.deleteEntry(KEY_ALIAS)
+            }
+        } catch (error: Exception) {
+            throw DatabaseKeyException("The unusable database key could not be removed.", error)
+        }
+    }
+
+    private fun existingMasterKey(): SecretKey? {
+        return try {
+            (keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey
+        } catch (error: Exception) {
+            throw DatabaseKeyException("The database key in Android Keystore is unavailable.", error)
+        }
     }
 
     private fun getOrCreateSecretKey(): SecretKey {
-        val existing = keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry
-        if (existing != null) return existing.secretKey
+        try {
+            val existing = keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry
+            if (existing != null) return existing.secretKey
+        } catch (error: Exception) {
+            runCatching { keyStore.deleteEntry(KEY_ALIAS) }
+        }
 
         val keyGenerator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
         val spec = KeyGenParameterSpec.Builder(

@@ -26,6 +26,9 @@ import com.zenflow.app.data.local.entity.StudyTopicEntity
 import com.zenflow.app.data.local.entity.TimeBlockEntity
 import com.zenflow.app.data.local.entity.TopicNoteEntity
 
+const val ZENFLOW_DATABASE_NAME = "zenflow_encrypted.db"
+const val ZENFLOW_DATABASE_VERSION = 4
+
 @Database(
     entities = [
         HabitEntity::class,
@@ -43,7 +46,7 @@ import com.zenflow.app.data.local.entity.TopicNoteEntity
         TimeBlockEntity::class,
         ReminderEntity::class
     ],
-    version = 4,
+    version = ZENFLOW_DATABASE_VERSION,
     exportSchema = true
 )
 abstract class ZenFlowDatabase : RoomDatabase() {

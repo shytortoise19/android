@@ -100,6 +100,9 @@ interface StudyDao {
     @Query("DELETE FROM study_sessions WHERE id = :sessionId")
     suspend fun deleteSessionById(sessionId: String)
 
+    @Query("DELETE FROM study_sessions")
+    suspend fun deleteAllSessions()
+
     @Transaction
     suspend fun saveSessionAndUpdateTopic(session: StudySessionEntity) {
         upsertSession(session)
@@ -139,6 +142,9 @@ interface StudyDao {
     @Query("DELETE FROM topic_notes WHERE id = :noteId")
     suspend fun deleteNoteById(noteId: String)
 
+    @Query("DELETE FROM topic_notes")
+    suspend fun deleteAllNotes()
+
     // Resources
     @Query("SELECT * FROM study_resources WHERE topicId = :topicId ORDER BY createdAtIso DESC, rowid DESC")
     fun observeResourcesForTopic(topicId: String): Flow<List<StudyResourceEntity>>
@@ -151,4 +157,7 @@ interface StudyDao {
 
     @Query("DELETE FROM study_resources WHERE id = :resourceId")
     suspend fun deleteResourceById(resourceId: String)
+
+    @Query("DELETE FROM study_resources")
+    suspend fun deleteAllResources()
 }

@@ -8,6 +8,7 @@ import androidx.work.Configuration
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import com.zenflow.app.data.local.ZenFlowDatabaseFactory
 import com.zenflow.app.worker.DailyReminderWorker
 import dagger.hilt.android.HiltAndroidApp
 import java.util.concurrent.TimeUnit
@@ -19,6 +20,9 @@ class ZenFlowApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var workerFactory: HiltWorkerFactory
 
+    @Inject
+    lateinit var databaseFactory: ZenFlowDatabaseFactory
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
             .setWorkerFactory(workerFactory)
@@ -26,6 +30,7 @@ class ZenFlowApplication : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        databaseFactory.warmUp()
         createNotificationChannels()
         scheduleDailyReminder()
     }

@@ -18,6 +18,12 @@ interface TimeBlockDao {
 
     @Query("DELETE FROM time_blocks WHERE id = :id")
     suspend fun deleteBlockById(id: String)
+
+    @Query("SELECT * FROM time_blocks")
+    suspend fun getAllBlocksOnce(): List<TimeBlockEntity>
+
+    @Query("DELETE FROM time_blocks")
+    suspend fun deleteAllBlocks()
 }
 
 @Dao
@@ -30,4 +36,10 @@ interface ReminderDao {
 
     @Query("DELETE FROM reminders WHERE id = :id")
     suspend fun deleteReminderById(id: String)
+
+    @Query("SELECT * FROM reminders")
+    suspend fun getAllRemindersOnce(): List<ReminderEntity>
+
+    @Query("DELETE FROM reminders")
+    suspend fun deleteAllReminders()
 }
