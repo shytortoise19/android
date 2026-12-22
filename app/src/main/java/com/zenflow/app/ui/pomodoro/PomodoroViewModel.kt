@@ -6,7 +6,10 @@ import com.zenflow.app.domain.study.BLOCK_MINUTES
 import com.zenflow.app.domain.study.title
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
+import androidx.room.withTransaction
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.coroutines.*
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
@@ -64,15 +67,28 @@ data class PomodoroUiState(
 )
 
 @HiltViewModel
-class PomodoroViewModel @Inject constructor(
+class PomodoroViewModel @Inject constructor(val engine: FocusEngine) : ViewModel()
+
+@javax.inject.Singleton
+class FocusEngine @Inject constructor(
+    private val database: com.zenflow.app.data.local.ZenFlowDatabase,
+    private val keys: com.zenflow.app.core.security.KeystoreManager,
     @ApplicationContext private val context: Context,
     private val pomodoroDao: PomodoroDao,
     private val studyDao: StudyDao,
     private val preferencesRepository: UserPreferencesRepository,
     private val chimePlayer: ChimePlayer
-) : ViewModel() {
+) {
+    private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val prefs = context.getSharedPreferences("focus-runtime", Context.MODE_PRIVATE)
+    private val service get() = android.content.Intent(context, FocusService::class.java)
+    private var finishing = false
+
+    @kotlinx.serialization.Serializable
 
     private data class TimerRuntime(
+        val session: String = "",
+        val endsAt: Long = 0L,
         val phase: PomodoroPhase = PomodoroPhase.IDLE,
         val isRunning: Boolean = false,
         val totalSessionMinutes: Int = 50,
@@ -89,16 +105,44 @@ class PomodoroViewModel @Inject constructor(
         val dailyGoalMinutes: Int = 60
     )
 
-    private val runtime = MutableStateFlow(TimerRuntime())
+    private val runtime = MutableStateFlow(prefs.getString("state", null)?.let {
+        try {
+            Json.decodeFromString<TimerRuntime>(keys.decryptPassphrase(it).decodeToString())
+        } catch (e: Exception) {
+            android.widget.Toast.makeText(context, "Couldn’t recover the last timer.", 1).show()
+            null
+        }
+    } ?: TimerRuntime())
+
+    private fun persist() {
+        val state = runtime.value
+        val editor = prefs.edit()
+        if (state.phase == PomodoroPhase.IDLE) editor.remove("state")
+        else editor.putString("state", keys.encryptPassphrase(Json.encodeToString(state).toByteArray()))
+        if (!editor.commit()) android.widget.Toast.makeText(context, "Timer recovery unavailable. Check storage.", 1).show()
+    }
+
+    val active get() = runtime.value.phase != PomodoroPhase.IDLE
+    val running get() = runtime.value.isRunning
+    val deadline get() = runtime.value.endsAt
+    val remaining get() = runtime.value.secondsLeft
+
+    private fun notifyService() {
+        runCatching { androidx.core.content.ContextCompat.startForegroundService(context, service) }
+            .onFailure {
+                android.widget.Toast.makeText(context, "Background timer unavailable. Reopen the app to recover.", 1).show()
+            }
+    }
+
     private var tickerJob: Job? = null
     private var targetEndElapsedMs: Long = 0L
 
     val uiState: StateFlow<PomodoroUiState> = combine(
         runtime,
         pomodoroDao.observeAllSessions(),
-        studyDao.observeAllTopics()
-    ) { rt, allSessions, topics ->
-        val today = DateUtils.todayIso()
+        studyDao.observeAllTopics(),
+        com.zenflow.app.core.util.localDates
+    ) { rt, allSessions, topics, today ->
         val yesterday = DateUtils.yesterdayIso(today)
         val todaySessions = allSessions.filter { it.dateIso == today }
         val yesterdayMins = allSessions.filter { it.dateIso == yesterday }.sumOf { it.durationMinutes }
@@ -128,10 +172,12 @@ class PomodoroViewModel @Inject constructor(
             dailyGoalMinutes = rt.dailyGoalMinutes,
             focusStreakDays = streak
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PomodoroUiState())
+    }.stateIn(engineScope, SharingStarted.WhileSubscribed(5_000), PomodoroUiState())
 
     init {
-        viewModelScope.launch {
+        val saved = runtime.value
+        if (saved.isRunning) startTicker(saved.secondsLeft, saved.phase, saved.endsAt)
+        engineScope.launch {
             val work = preferencesRepository.pomodoroWorkMinutes.first()
             val brk = preferencesRepository.pomodoroBreakMinutes.first()
             if (runtime.value.phase != PomodoroPhase.IDLE) return@launch
@@ -152,7 +198,7 @@ class PomodoroViewModel @Inject constructor(
             secondsLeft = next * 60,
             totalPhaseSeconds = next * 60
         )
-        viewModelScope.launch {
+        engineScope.launch {
             preferencesRepository.savePomodoroDurations(next, runtime.value.breakMinutes)
         }
     }
@@ -196,10 +242,11 @@ class PomodoroViewModel @Inject constructor(
     }
 
     fun stopEarly(reason: String?) {
+        if (finishing) return
         val current = runtime.value
         reset()
         if (reason != null && current.phase == PomodoroPhase.WORK) {
-            viewModelScope.launch {
+            engineScope.launch {
                 studyDao.saveRecord(StudyRecord(UUID.randomUUID().toString(), DateUtils.todayIso(),
                     "stop", current.selectedStudyTopicId.orEmpty(), reason))
             }
@@ -207,11 +254,14 @@ class PomodoroViewModel @Inject constructor(
     }
 
     fun startOrPause() {
+        if (finishing) return
         val current = runtime.value
         if (current.isRunning) {
             tickerJob?.cancel()
             cancelBackgroundAlert()
-            runtime.value = current.copy(isRunning = false)
+            runtime.value = current.copy(isRunning = false, endsAt = 0L)
+            persist()
+            notifyService()
             return
         }
 
@@ -221,6 +271,8 @@ class PomodoroViewModel @Inject constructor(
             val perPeriod = splitMinutesIntoPeriods(current.totalSessionMinutes, periods)
             val firstSecs = perPeriod.first() * 60
             runtime.value = current.copy(
+                session = UUID.randomUUID().toString(),
+                selectedStudyTopicId = if (current.isStudyTagged) current.selectedStudyTopicId ?: uiState.value.selectedStudyTopicId else null,
                 phase = PomodoroPhase.WORK,
                 isRunning = true,
                 currentPeriodIndex = 1,
@@ -249,19 +301,35 @@ class PomodoroViewModel @Inject constructor(
             secondsLeft = resetSecs,
             totalPhaseSeconds = resetSecs
         )
+        persist()
+        context.stopService(service)
     }
 
-    private fun startTicker(initialSecondsLeft: Int, activePhase: PomodoroPhase) {
+    private fun startTicker(initialSecondsLeft: Int, activePhase: PomodoroPhase, end: Long = System.currentTimeMillis() + initialSecondsLeft * 1000L) {
         tickerJob?.cancel()
-        targetEndElapsedMs = SystemClock.elapsedRealtime() + initialSecondsLeft * 1_000L
-        scheduleBackgroundAlert(initialSecondsLeft, activePhase)
+        val left = com.zenflow.app.core.util.remainingMillis(end, System.currentTimeMillis(), initialSecondsLeft)
+        targetEndElapsedMs = SystemClock.elapsedRealtime() + left
+        runtime.value = runtime.value.copy(endsAt = end, secondsLeft = ((left + 999) / 1000).toInt())
+        persist()
+        notifyService()
+        if (left > 0) scheduleBackgroundAlert(runtime.value.secondsLeft, activePhase)
 
-        tickerJob = viewModelScope.launch {
+        tickerJob = engineScope.launch {
+            yield()
             while (true) {
                 val remainingMs = targetEndElapsedMs - SystemClock.elapsedRealtime()
                 if (remainingMs <= 0L) {
-                    onPhaseCompleted(activePhase)
-                    break
+                    finishing = true
+                    try {
+                        onPhaseCompleted(activePhase)
+                        break
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        android.widget.Toast.makeText(context, "Could not save focus. Retrying…", 1).show()
+                        delay(5000)
+                    } finally { finishing = false }
+                    continue
                 }
                 val secs = ((remainingMs + 999L) / 1_000L).toInt()
                 if (runtime.value.secondsLeft != secs) {
@@ -273,44 +341,47 @@ class PomodoroViewModel @Inject constructor(
     }
 
     private suspend fun onPhaseCompleted(completedPhase: PomodoroPhase) {
-        chimePlayer.playCompletionChime()
+        if (System.currentTimeMillis() - deadline < 10000) chimePlayer.playCompletionChime()
         val current = runtime.value
         if (completedPhase == PomodoroPhase.WORK) {
-            val today = DateUtils.todayIso()
-            val nowLabel = LocalTime.now().format(DateTimeFormatter.ofPattern("hh:mm a", Locale.US))
+            val completedAt = java.time.Instant.ofEpochMilli(current.endsAt).atZone(java.time.ZoneId.systemDefault())
+            val today = completedAt.toLocalDate().toString()
+            val nowLabel = completedAt.format(DateTimeFormatter.ofPattern("hh:mm a", Locale.US))
             val completedMins = current.periodDurationsMinutes
                 .getOrElse(current.currentPeriodIndex - 1) { current.totalSessionMinutes }
-            val topicId = if (current.isStudyTagged) {
-                current.selectedStudyTopicId ?: uiState.value.studyTopics.firstOrNull()?.id
-            } else null
-
-            pomodoroDao.insertSession(
-                PomodoroSessionEntity(
-                    id = "pom-${UUID.randomUUID()}",
-                    dateIso = today,
-                    durationMinutes = completedMins,
-                    label = current.taskLabel.trim().ifEmpty { "Focus session" },
-                    completedAtLabel = nowLabel,
-                    isStudyTagged = current.isStudyTagged && topicId != null,
-                    studyTopicId = topicId
-                )
-            )
-
-            if (current.isStudyTagged && topicId != null) {
-                val startTimeLabel = LocalTime.now()
-                    .minusMinutes(completedMins.toLong())
-                    .format(DateTimeFormatter.ofPattern("HH:mm", Locale.US))
-                studyDao.saveSessionAndUpdateTopic(
-                    StudySessionEntity(
-                        id = "ss_${UUID.randomUUID()}",
-                        topicId = topicId,
+            val periodId = "${current.session}-${current.currentPeriodIndex}"
+            database.withTransaction {
+                val topicId = current.selectedStudyTopicId?.takeIf { studyDao.getTopicByIdOnce(it) != null }
+                pomodoroDao.insertSession(
+                    PomodoroSessionEntity(
+                        id = "pom-$periodId",
                         dateIso = today,
-                        startTime = startTimeLabel,
                         durationMinutes = completedMins,
-                        summary = current.taskLabel.trim().ifEmpty { "Focus session" },
-                        notes = "Logged automatically from Focus Session"
+                        label = current.taskLabel.trim().ifEmpty { "Focus session" },
+                        completedAtLabel = nowLabel,
+                        completedAtMillis = current.endsAt,
+                        isStudyTagged = current.isStudyTagged && topicId != null,
+                        studyTopicId = topicId
                     )
                 )
+
+                if (current.isStudyTagged && topicId != null) {
+                    val startTimeLabel = completedAt
+                        .minusMinutes(completedMins.toLong())
+                        .format(DateTimeFormatter.ofPattern("HH:mm", Locale.US))
+                    studyDao.saveSessionAndUpdateTopic(
+                        StudySessionEntity(
+                            id = "ss_$periodId",
+                            topicId = topicId,
+                            dateIso = today,
+                            startTime = startTimeLabel,
+                            durationMinutes = completedMins,
+                            summary = current.taskLabel.trim().ifEmpty { "Focus session" },
+                            notes = "Logged automatically from Focus Session"
+                        )
+                    )
+                }
+
             }
 
             if (current.currentPeriodIndex < current.totalPeriods) {
@@ -321,7 +392,7 @@ class PomodoroViewModel @Inject constructor(
                     secondsLeft = breakSecs,
                     totalPhaseSeconds = breakSecs
                 )
-                startTicker(breakSecs, PomodoroPhase.BREAK)
+                startTicker(breakSecs, PomodoroPhase.BREAK, current.endsAt + breakSecs * 1000L)
             } else {
                 reset()
             }
@@ -336,7 +407,7 @@ class PomodoroViewModel @Inject constructor(
                 secondsLeft = workSecs,
                 totalPhaseSeconds = workSecs
             )
-            startTicker(workSecs, PomodoroPhase.WORK)
+            startTicker(workSecs, PomodoroPhase.WORK, current.endsAt + workSecs * 1000L)
         }
     }
 
@@ -380,8 +451,4 @@ class PomodoroViewModel @Inject constructor(
         WorkManager.getInstance(context).cancelUniqueWork(PomodoroAlertWorker.WORK_NAME)
     }
 
-    override fun onCleared() {
-        tickerJob?.cancel()
-        super.onCleared()
-    }
 }

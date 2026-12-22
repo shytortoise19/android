@@ -84,6 +84,19 @@ private val BLOCK_COLORS = listOf("#1B4D42", "#C0785C", "#D4A843", "#7CA378", "#
 fun DailyPlannerScreen(viewModel: DailyPlannerViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
+    var upcoming by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(!upcoming, { upcoming = false }, { Text("Today") })
+            FilterChip(upcoming, { upcoming = true }, { Text("Upcoming") })
+        }
+        if (upcoming) com.zenflow.app.ui.majortodo.MajorTodoScreen()
+        else TodayPlanner(viewModel, state)
+    }
+}
+
+@Composable
+private fun TodayPlanner(viewModel: DailyPlannerViewModel, state: DailyPlannerUiState) {
     // Schedule form state
     var showScheduleForm by remember { mutableStateOf(false) }
     var blockTitle by remember { mutableStateOf("") }
@@ -98,28 +111,6 @@ fun DailyPlannerScreen(viewModel: DailyPlannerViewModel = hiltViewModel()) {
     var editingGoalId by remember { mutableStateOf<String?>(null) }
     var goalText by remember { mutableStateOf("") }
     var goalPriority by remember { mutableStateOf("medium") }
-
-    // Journal & End-of-Day Reset state
-    var mood by remember { mutableIntStateOf(3) }
-    var journalContent by remember { mutableStateOf("") }
-    var dayRating by remember { mutableIntStateOf(3) }
-    var win by remember { mutableStateOf("") }
-    var happyMoment by remember { mutableStateOf("") }
-    var improve by remember { mutableStateOf("") }
-    var tomorrowPriority by remember { mutableStateOf("") }
-    var savedBanner by remember { mutableStateOf(false) }
-
-    LaunchedEffect(state.todayJournal?.id, state.todayJournal?.updatedAtMillis) {
-        state.todayJournal?.let { j ->
-            mood = j.mood.coerceIn(1, 5)
-            journalContent = j.content
-            dayRating = j.dayRating.coerceIn(1, 5)
-            win = j.win
-            happyMoment = j.happyMoment.ifBlank { j.gratitude }
-            improve = j.improve
-            tomorrowPriority = j.tomorrowPriority
-        }
-    }
 
     fun closeGoal() {
         editingGoalId = null
@@ -191,7 +182,6 @@ fun DailyPlannerScreen(viewModel: DailyPlannerViewModel = hiltViewModel()) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Daily Planner", style = MaterialTheme.typography.headlineMedium)
                     Text(state.displayDate, style = MaterialTheme.typography.labelMedium)
                 }
                 Button(
@@ -206,8 +196,7 @@ fun DailyPlannerScreen(viewModel: DailyPlannerViewModel = hiltViewModel()) {
             }
         }
 
-        // Next Meeting / Upcoming Event Card
-        item {
+        if (state.upcomingEvent != null) item {
             ZenCard(
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = ZenForest
@@ -452,141 +441,6 @@ fun DailyPlannerScreen(viewModel: DailyPlannerViewModel = hiltViewModel()) {
         }
 
         // ============================================================
-        // Journal and optional bedtime reflection
-        // ============================================================
-        item {
-            Text("Journal", style = MaterialTheme.typography.titleLarge)
-        }
-
-        item {
-            ZenCard(modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(
-                    value = journalContent,
-                    onValueChange = { journalContent = it; savedBanner = false },
-                    label = { Text("Reflections for today") },
-                    minLines = 3,
-                    maxLines = 6,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (!state.isNearBedtime) {
-                    Spacer(Modifier.height(10.dp))
-                    Button(
-                        onClick = {
-                            viewModel.saveJournalAndReset(
-                                mood, journalContent, dayRating, win, happyMoment, improve, tomorrowPriority
-                            )
-                            savedBanner = true
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = ZenForest),
-                        shape = RoundedCornerShape(50)
-                    ) { Text("Save Journal") }
-                    if (savedBanner) Text("Saved", color = ZenOlive)
-                }
-            }
-        }
-
-        if (state.isNearBedtime) {
-            item {
-                EndOfDayResetCard(
-                    dayRating = dayRating,
-                    onDayRatingChange = { dayRating = it; savedBanner = false },
-                    win = win,
-                    onWinChange = { win = it; savedBanner = false },
-                    happyMoment = happyMoment,
-                    onHappyMomentChange = { happyMoment = it; savedBanner = false },
-                    improve = improve,
-                    onImproveChange = { improve = it; savedBanner = false },
-                    tomorrowPriority = tomorrowPriority,
-                    onTomorrowPriorityChange = { tomorrowPriority = it; savedBanner = false },
-                    savedBanner = savedBanner,
-                    onSave = {
-                        viewModel.saveJournalAndReset(
-                            mood, journalContent, dayRating, win, happyMoment, improve, tomorrowPriority
-                        )
-                        savedBanner = true
-                    }
-                )
-            }
-        }
-
         item { Spacer(Modifier.height(16.dp)) }
-    }
-}
-
-@Composable
-private fun EndOfDayResetCard(
-    dayRating: Int,
-    onDayRatingChange: (Int) -> Unit,
-    win: String,
-    onWinChange: (String) -> Unit,
-    happyMoment: String,
-    onHappyMomentChange: (String) -> Unit,
-    improve: String,
-    onImproveChange: (String) -> Unit,
-    tomorrowPriority: String,
-    onTomorrowPriorityChange: (String) -> Unit,
-    savedBanner: Boolean,
-    onSave: () -> Unit
-) {
-    ZenCard(
-        modifier = Modifier.fillMaxWidth(),
-        containerColor = PastelMint.copy(alpha = 0.28f)
-    ) {
-        Text("End-of-day reset", style = MaterialTheme.typography.titleMedium, color = ZenForest)
-        Spacer(Modifier.height(6.dp))
-        Text("Day Rating ($dayRating / 5)", style = MaterialTheme.typography.labelMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            (1..5).forEach { rating ->
-                IconButton(onClick = { onDayRatingChange(rating) }) {
-                    Icon(
-                        imageVector = if (rating <= dayRating) Icons.Default.Star else Icons.Default.StarBorder,
-                        contentDescription = "Rate $rating",
-                        tint = ZenGold
-                    )
-                }
-            }
-        }
-        OutlinedTextField(
-            value = win,
-            onValueChange = onWinChange,
-            label = { Text("One win I'm proud of") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = happyMoment,
-            onValueChange = onHappyMomentChange,
-            label = { Text("One happy moment") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = improve,
-            onValueChange = onImproveChange,
-            label = { Text("What could be better?") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = tomorrowPriority,
-            onValueChange = onTomorrowPriorityChange,
-            label = { Text("First priority for tomorrow") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(
-                onClick = onSave,
-                colors = ButtonDefaults.buttonColors(containerColor = ZenForest),
-                shape = RoundedCornerShape(50)
-            ) { Text("Save Journal & Reset") }
-            if (savedBanner) {
-                Text("Saved!", color = ZenOlive, fontWeight = FontWeight.SemiBold)
-            }
-        }
     }
 }

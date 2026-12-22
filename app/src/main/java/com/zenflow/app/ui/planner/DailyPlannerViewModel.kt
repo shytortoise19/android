@@ -3,6 +3,8 @@ package com.zenflow.app.ui.planner
 import com.zenflow.app.core.util.inJournalWindow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flatMapLatest
+import com.zenflow.app.core.util.localDates
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.zenflow.app.core.util.DateUtils
@@ -51,21 +53,17 @@ data class DailyPlannerUiState(
     val calendarSyncing: Boolean = false,
     val calendarError: String? = null,
     val upcomingEvent: UpcomingEventUi? = null,
-    val isNearBedtime: Boolean = false,
-    val todayJournal: JournalEntryEntity? = null
 )
 
 @HiltViewModel
 class DailyPlannerViewModel @Inject constructor(
     private val goalDao: GoalDao,
     private val timeBlockDao: TimeBlockDao,
-    private val journalDao: JournalDao,
-    private val reminderDao: ReminderDao,
     private val calendarRepository: GoogleCalendarRepository,
-    preferencesRepository: UserPreferencesRepository
 ) : ViewModel() {
 
     private val bannerDismissed = MutableStateFlow(false)
+    private var calendarDate = ""
     private val calendarEvents = MutableStateFlow<List<GoogleCalendarEvent>>(emptyList())
     private val calendarConnected = MutableStateFlow(false)
     private val calendarSyncing = MutableStateFlow(false)
@@ -77,7 +75,8 @@ class DailyPlannerViewModel @Inject constructor(
             calendarSyncing.value = true
             calendarError.value = null
             try {
-                calendarEvents.value = calendarRepository.getEvents(accessToken, DateUtils.todayIso())
+                calendarDate = DateUtils.todayIso()
+                calendarEvents.value = calendarRepository.getEvents(accessToken, calendarDate)
                 calendarConnected.value = true
             } catch (error: Exception) {
                 calendarError.value = error.message ?: "Couldn't sync Google Calendar."
@@ -93,27 +92,10 @@ class DailyPlannerViewModel @Inject constructor(
         calendarError.value = null
     }
 
-    private val plannerExtras = combine(
-        reminderDao.observeAllReminders(),
-        preferencesRepository.bedtimeMinutesOfDay,
-        flow {
-            while (true) {
-                emit(LocalTime.now())
-                delay(60_000L - System.currentTimeMillis() % 60_000L)
-            }
-        }
-    ) { reminders, bedtimeMins, now ->
-        Triple(reminders, bedtimeMins, now)
-    }
-
-    private val plannerState = combine(
-        goalDao.observeAllGoals(),
-        bannerDismissed,
-        timeBlockDao.observeBlocksForDate(DateUtils.todayIso()),
-        journalDao.observeEntryForDate(DateUtils.todayIso()),
-        plannerExtras
-    ) { allGoals, dismissed, blocks, journal, extras ->
-        val today = DateUtils.todayIso()
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val plannerState = localDates.flatMapLatest { today ->
+        combine(goalDao.observeAllGoals(), bannerDismissed, timeBlockDao.observeBlocksForDate(today),
+            com.zenflow.app.core.util.localMinutes) { allGoals, dismissed, blocks, now ->
         val yesterday = DateUtils.yesterdayIso(today)
         val priorityRank = mapOf("high" to 0, "medium" to 1, "low" to 2)
 
@@ -130,19 +112,9 @@ class DailyPlannerViewModel @Inject constructor(
         val total = todayGoals.size
         val pct = if (total > 0) ((done.toFloat() / total) * 100f).roundToInt() else 0
 
-        val now = extras.third
         val nowHhMm = "%02d:%02d".format(now.hour, now.minute)
-        val nowMins = now.hour * 60 + now.minute
-        val bedtimeMins = extras.second
-        val nearBedtime = inJournalWindow(nowMins, bedtimeMins)
-
         val sortedBlocks = blocks.sortedBy { it.startTime }
-        val nextBlock = sortedBlocks.firstOrNull { !it.completed && it.startTime >= nowHhMm }
-            ?: sortedBlocks.firstOrNull { !it.completed }
-
-        val reminders: List<ReminderEntity> = extras.first
-        val nextReminder = reminders.firstOrNull { it.enabled && it.timeLabel >= nowHhMm }
-            ?: reminders.firstOrNull { it.enabled }
+        val nextBlock = sortedBlocks.firstOrNull { !it.completed && it.endTime > nowHhMm }
 
         val upcoming = when {
             nextBlock != null -> UpcomingEventUi(
@@ -150,12 +122,6 @@ class DailyPlannerViewModel @Inject constructor(
                 dateLabel = DateUtils.formatDisplayDate(today),
                 timeLabel = "${nextBlock.startTime} – ${nextBlock.endTime}",
                 isReminder = false
-            )
-            nextReminder != null -> UpcomingEventUi(
-                title = nextReminder.title,
-                dateLabel = DateUtils.formatDisplayDate(today),
-                timeLabel = nextReminder.timeLabel,
-                isReminder = true
             )
             else -> null
         }
@@ -171,17 +137,16 @@ class DailyPlannerViewModel @Inject constructor(
             bannerDismissed = dismissed,
             timeBlocks = sortedBlocks,
             upcomingEvent = upcoming,
-            isNearBedtime = nearBedtime,
-            todayJournal = journal
         )
+        }
     }
 
     val uiState: StateFlow<DailyPlannerUiState> = combine(
         plannerState, calendarEvents, calendarConnected, calendarSyncing, calendarError
     ) { planner, events, connected, syncing, error ->
         planner.copy(
-            calendarEvents = events,
-            calendarConnected = connected,
+            calendarEvents = if (planner.todayIso == calendarDate) events else emptyList(),
+            calendarConnected = connected && planner.todayIso == calendarDate,
             calendarSyncing = syncing,
             calendarError = error
         )
@@ -281,41 +246,4 @@ class DailyPlannerViewModel @Inject constructor(
         viewModelScope.launch { timeBlockDao.deleteBlockById(id) }
     }
 
-    // Journal & End-of-Day Reset
-    fun saveJournalAndReset(
-        mood: Int,
-        content: String,
-        dayRating: Int,
-        win: String,
-        happyMoment: String,
-        improve: String,
-        tomorrowPriority: String
-    ) {
-        val today = DateUtils.todayIso()
-        val existing = uiState.value.todayJournal
-        viewModelScope.launch {
-            val entity = existing?.copy(
-                mood = mood.coerceIn(1, 5),
-                content = content.trim(),
-                dayRating = dayRating.coerceIn(1, 5),
-                win = win.trim(),
-                happyMoment = happyMoment.trim(),
-                improve = improve.trim(),
-                tomorrowPriority = tomorrowPriority.trim(),
-                updatedAtMillis = System.currentTimeMillis()
-            ) ?: JournalEntryEntity(
-                id = "journal-${UUID.randomUUID()}",
-                dateIso = today,
-                mood = mood.coerceIn(1, 5),
-                content = content.trim(),
-                gratitude = happyMoment.trim(),
-                dayRating = dayRating.coerceIn(1, 5),
-                win = win.trim(),
-                happyMoment = happyMoment.trim(),
-                improve = improve.trim(),
-                tomorrowPriority = tomorrowPriority.trim()
-            )
-            journalDao.upsertEntry(entity)
-        }
-    }
 }

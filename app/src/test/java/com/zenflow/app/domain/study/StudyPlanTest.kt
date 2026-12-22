@@ -31,6 +31,16 @@ class StudyPlanTest {
         assertTrue(log.revisions(start.plusDays(30)).isEmpty())
     }
 
+    @Test fun extraBlocksDoNotCoverOtherSubjects() {
+        val timer = PomodoroSessionEntity("x",start.toString(),25,"Gravity","12:00",true,"p")
+        val log = StudyLog(listOf(physics, maths), timers = listOf(timer, timer.copy(id = "y")),
+            records = listOf(target.copy(value = "1"), target.copy(id = "b", topicId = "m", value = "1")))
+        val week = log.review(start)
+        assertEquals(1, week.completed)
+        assertEquals(1, week.extra)
+        assertEquals(2, week.planned)
+    }
+
     @Test fun weeklySummaryIncludesUnstartedSubjects() {
         val log = StudyLog(listOf(physics,maths), listOf(session(0),session(7)), records=listOf(
             target,target.copy(id="b",topicId="m"),StudyRecord("z",start.toString(),"stop","p","Phone")))

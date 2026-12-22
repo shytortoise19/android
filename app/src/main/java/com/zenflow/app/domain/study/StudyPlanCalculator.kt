@@ -12,7 +12,7 @@ data class Target(val topic: StudyTopicEntity, val goal: Int, val done: Int)
 data class Revision(val topic: StudyTopicEntity, val due: LocalDate)
 data class WeekReview(
     val monday: LocalDate, val bestDay: String?, val leastStudied: String?,
-    val planned: Int, val completed: Int, val distractions: Map<String, Int>, val change: String
+    val planned: Int, val completed: Int, val extra: Int, val distractions: Map<String, Int>, val change: String
 )
 
 data class StudyLog(
@@ -59,7 +59,8 @@ data class StudyLog(
         val least = ids.distinct().mapNotNull { byId[it] }.groupBy { it.subject.ifBlank { it.topic } }
             .minByOrNull { (_, subjects) -> subjects.sumOf { minutes[it.id] ?: 0 } }?.key
         val stops = records.filter { it.kind == "stop" && it.dateIso in dates }.groupingBy { it.value }.eachCount()
-        return WeekReview(monday, best, least, targets.sumOf { it.goal }, targets.sumOf { it.done }, stops,
+        return WeekReview(monday, best, least, targets.sumOf { it.goal }, targets.sumOf { minOf(it.done, it.goal) },
+            targets.sumOf { (it.done - it.goal).coerceAtLeast(0) }, stops,
             records.firstOrNull { it.id == "review-$monday" }?.value.orEmpty())
     }
 }

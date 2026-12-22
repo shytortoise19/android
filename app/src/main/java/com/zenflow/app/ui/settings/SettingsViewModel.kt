@@ -2,6 +2,7 @@ package com.zenflow.app.ui.settings
 
 import android.content.Context
 import android.net.Uri
+import com.zenflow.app.core.security.BackupCipher
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.zenflow.app.core.security.BiometricHelper
@@ -35,6 +36,8 @@ data class SettingsUiState(
 class SettingsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val preferencesRepository: UserPreferencesRepository,
+    private val keys: com.zenflow.app.core.security.KeystoreManager,
+    private val timer: com.zenflow.app.ui.pomodoro.FocusEngine,
     private val backupRepository: BackupRepository
 ) : ViewModel() {
 
@@ -102,34 +105,85 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun exportBackupToUri(uri: Uri) {
+    private val recovery = android.util.AtomicFile(java.io.File(context.noBackupFilesDir, "before-restore"))
+    val preview = MutableStateFlow<String?>(null)
+    val busy = MutableStateFlow(false)
+    private var pending: String? = null
+
+    private fun runBackup(block: suspend () -> Unit) {
+        if (!busy.compareAndSet(false, true)) return
         viewModelScope.launch {
             try {
-                val jsonString = backupRepository.exportJson()
-                withContext(Dispatchers.IO) {
-                    context.contentResolver.openOutputStream(uri)?.use { out ->
-                        out.write(jsonString.toByteArray(Charsets.UTF_8))
-                    } ?: error("Cannot open output file")
-                }
-                statusFlow.value = "Backup exported successfully."
+                withContext(Dispatchers.IO) { block() }
             } catch (e: Exception) {
-                statusFlow.value = "Export failed: ${e.message}"
+                statusFlow.value = "Backup failed. Check the file, password and available space."
+            } finally {
+                busy.value = false
             }
         }
     }
 
-    fun importBackupFromUri(uri: Uri) {
-        viewModelScope.launch {
-            try {
-                val rawJson = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                        ?: error("Cannot read selected file")
+    fun export(uri: Uri, password: String) = runBackup {
+        val json = backupRepository.exportJson()
+        backupRepository.preview(json)
+        val bytes = if (password.isEmpty()) json.toByteArray() else BackupCipher.seal(json, password)
+        if (bytes.size > 32 * 1024 * 1024) {
+            statusFlow.value = "Backup exceeds the 32 MB restore limit. No data was written."
+            return@runBackup
+        }
+        requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+        statusFlow.value = "Backup saved."
+    }
+
+    fun inspect(uri: Uri?, password: String) = runBackup {
+        val raw = if (uri == null) {
+            keys.decryptPassphrase(recovery.readFully().decodeToString()).decodeToString()
+        } else {
+            val bytes = requireNotNull(context.contentResolver.openInputStream(uri)).use { input ->
+                val buffer = java.io.ByteArrayOutputStream()
+                val chunk = ByteArray(8192)
+                while (true) {
+                    val n = input.read(chunk)
+                    if (n < 0) break
+                    require(buffer.size() + n <= 32 * 1024 * 1024)
+                    buffer.write(chunk, 0, n)
                 }
-                backupRepository.importJson(rawJson)
-                statusFlow.value = "Backup imported successfully."
-            } catch (e: Exception) {
-                statusFlow.value = "Import failed: invalid backup file."
+                buffer.toByteArray()
             }
+            if (password.isEmpty()) bytes.decodeToString(throwOnInvalidSequence = true)
+            else BackupCipher.open(bytes, password)
+        }
+        val summary = backupRepository.preview(raw)
+        pending = raw
+        preview.value = summary
+    }
+
+    fun discard() {
+        pending = null
+        preview.value = null
+    }
+
+    fun restore() {
+        if (timer.active) {
+            statusFlow.value = "Finish or stop your focus session before restoring."
+            discard()
+            return
+        }
+        val raw = pending ?: return
+        discard()
+        runBackup {
+            backupRepository.importJson(raw) { json ->
+                val data = keys.encryptPassphrase(json.toByteArray()).toByteArray()
+                val file = recovery.startWrite()
+                try {
+                    file.write(data)
+                    recovery.finishWrite(file)
+                } catch (e: Exception) {
+                    recovery.failWrite(file)
+                    throw e
+                }
+            }
+            statusFlow.value = "Backup restored."
         }
     }
 }

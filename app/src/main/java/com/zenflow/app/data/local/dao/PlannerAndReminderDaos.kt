@@ -10,6 +10,14 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface TimeBlockDao {
+    @Query("SELECT * FROM time_blocks ORDER BY dateIso, startTime")
+    fun observeAll(): Flow<List<TimeBlockEntity>>
+    @Query("SELECT * FROM time_blocks")
+    suspend fun all(): List<TimeBlockEntity>
+
+    @Query("DELETE FROM time_blocks")
+    suspend fun clear()
+
     @Query("SELECT * FROM time_blocks WHERE dateIso = :dateIso ORDER BY startTime ASC, createdAtMillis ASC")
     fun observeBlocksForDate(dateIso: String): Flow<List<TimeBlockEntity>>
 
@@ -22,6 +30,12 @@ interface TimeBlockDao {
 
 @Dao
 interface ReminderDao {
+    @Query("SELECT * FROM reminders")
+    suspend fun all(): List<ReminderEntity>
+
+    @Query("DELETE FROM reminders")
+    suspend fun clear()
+
     @Query("SELECT * FROM reminders ORDER BY timeLabel ASC, createdAtMillis ASC")
     fun observeAllReminders(): Flow<List<ReminderEntity>>
 

@@ -74,7 +74,7 @@ import com.zenflow.app.ui.theme.ZenTextMuted
 
 @Composable
 fun StudyScreen(
-    studyActions: @Composable () -> Unit,
+    studyActions: @Composable (Boolean) -> Unit,
     onOpenTopicDetail: (String) -> Unit,
     viewModel: StudyViewModel = hiltViewModel()
 ) {
@@ -117,13 +117,21 @@ fun StudyScreen(
         showSessionForm = false
     }
 
+    var insights by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item { studyActions() }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FilterChip(!insights, { insights = false }, { Text("Study") })
+                FilterChip(insights, { insights = true }, { Text("Insights") })
+            }
+        }
+        item { studyActions(insights) }
+        if (insights) {
 
         // Summary Metrics Card (Total Topics, In Progress, Mastered, Total Study Time)
         item {
@@ -337,6 +345,7 @@ fun StudyScreen(
             }
         }
 
+        } else {
         // Action Pills: + Add Topic | + Log Session
         item {
             Row(
@@ -626,6 +635,7 @@ fun StudyScreen(
             }
         }
 
+        }
         item { Spacer(Modifier.height(16.dp)) }
     }
 }

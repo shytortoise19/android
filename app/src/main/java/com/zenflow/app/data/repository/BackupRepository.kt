@@ -1,6 +1,9 @@
 package com.zenflow.app.data.repository
 
 import com.zenflow.app.data.local.entity.StudyRecord
+import com.zenflow.app.data.local.entity.TimeBlockEntity
+import com.zenflow.app.data.local.entity.ReminderEntity
+import kotlinx.serialization.json.jsonObject
 import androidx.room.withTransaction
 import com.zenflow.app.data.local.ZenFlowDatabase
 import com.zenflow.app.data.local.entity.DailyGoalEntity
@@ -23,142 +26,6 @@ import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
 
-@Serializable
-data class ZenFlowBackupDto(
-    val schemaVersion: Int = 1,
-    val habits: List<HabitBackupDto> = emptyList(),
-    val goals: List<GoalBackupDto> = emptyList(),
-    val majorTodos: List<MajorTodoBackupDto> = emptyList(),
-    val routines: RoutinesBackupDto = RoutinesBackupDto(),
-    val studyTopics: List<StudyTopicBackupDto> = emptyList(),
-    val studyRecords: List<StudyRecordDto> = emptyList(),
-    val studySessions: List<StudySessionBackupDto> = emptyList(),
-    val topicNotes: List<TopicNoteBackupDto> = emptyList(),
-    val studyResources: List<StudyResourceBackupDto> = emptyList(),
-    val journal: List<JournalBackupDto> = emptyList(),
-    val pomodoro: List<PomodoroBackupDto> = emptyList()
-)
-
-@Serializable
-data class StudyRecordDto(val id: String, val dateIso: String, val kind: String, val topicId: String, val value: String)
-
-@Serializable
-data class HabitBackupDto(
-    val id: String,
-    val name: String,
-    val icon: String = "🌿",
-    val color: String = "#8FAE8B",
-    val createdAt: String = "",
-    val schedule: String = "daily",
-    val routineTags: String = "",
-    val reminderTime: String? = null,
-    val completions: List<String> = emptyList()
-)
-
-@Serializable
-data class GoalBackupDto(
-    val id: String,
-    val date: String,
-    val text: String,
-    val priority: String = "medium",
-    val completed: Boolean = false
-)
-
-@Serializable
-data class MajorTodoBackupDto(
-    val id: String,
-    val text: String,
-    val priority: String = "high",
-    val dueDate: String = "",
-    val category: String = "",
-    val completed: Boolean = false,
-    val createdAt: String = ""
-)
-
-@Serializable
-data class RoutinesBackupDto(
-    val morning: List<RoutineStepBackupDto> = emptyList(),
-    val night: List<RoutineStepBackupDto> = emptyList()
-)
-
-@Serializable
-data class RoutineStepBackupDto(
-    val id: String,
-    val title: String,
-    val icon: String = "☀️",
-    val completions: List<String> = emptyList()
-)
-
-@Serializable
-data class StudyTopicBackupDto(
-    val id: String,
-    val topic: String,
-    val subject: String = "",
-    val status: String = "in_progress",
-    val notes: String = "",
-    val lastStudied: String = "",
-    val createdAt: String = ""
-)
-
-@Serializable
-data class StudySessionBackupDto(
-    val id: String,
-    val topicId: String,
-    val dateIso: String,
-    val startTime: String = "",
-    val durationMinutes: Int,
-    val summary: String = "",
-    val notes: String = "",
-    val createdAtMillis: Long = 0L
-)
-
-@Serializable
-data class TopicNoteBackupDto(
-    val id: String,
-    val topicId: String,
-    val title: String,
-    val content: String,
-    val createdAtMillis: Long = 0L,
-    val updatedAtMillis: Long = 0L
-)
-
-@Serializable
-data class StudyResourceBackupDto(
-    val id: String,
-    val topicId: String,
-    val title: String,
-    val url: String,
-    val resourceType: String = "Article",
-    val description: String = "",
-    val createdAtIso: String = ""
-)
-
-@Serializable
-data class JournalBackupDto(
-    val id: String,
-    val date: String,
-    val mood: Int = 3,
-    val content: String = "",
-    val gratitude: String = "",
-    val productivityLevel: Int = 5,
-    val win: String = "",
-    val improve: String = "",
-    val tomorrowPriority: String = "",
-    val dayRating: Int = 3,
-    val happyMoment: String = ""
-)
-
-@Serializable
-data class PomodoroBackupDto(
-    val id: String,
-    val date: String,
-    val duration: Int = 25,
-    val label: String = "Focus session",
-    val completedAt: String = "",
-    val isStudyTagged: Boolean = false,
-    val studyTopicId: String? = null
-)
-
 /**
  * Exports and imports ZenFlow data in the same JSON schema as the original web app
  * so existing users can migrate their `zenflow-backup-*.json` directly into Android.
@@ -168,13 +35,12 @@ class BackupRepository @Inject constructor(
     private val alerts: com.zenflow.app.worker.HabitAlerts,
     private val database: ZenFlowDatabase
 ) {
-    private val json = Json {
-        prettyPrint = true
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-    }
+    val restoreGeneration = kotlinx.coroutines.flow.MutableStateFlow(0)
+    private val json = BackupFormat.json
 
-    suspend fun exportJson(): String = withContext(Dispatchers.IO) {
+    suspend fun exportJson(): String = database.withTransaction { snapshot() }
+
+    private suspend fun snapshot(): String {
         val habits = database.habitDao().getAllHabitsOnce()
         val habitCompletions = database.habitDao().getAllCompletionsOnce()
             .groupBy { it.habitId }
@@ -195,7 +61,13 @@ class BackupRepository @Inject constructor(
         val pomodoro = database.pomodoroDao().getAllSessionsOnce()
 
         val dto = ZenFlowBackupDto(
-            schemaVersion = 3,
+            schemaVersion = 4,
+            timeBlocks = database.timeBlockDao().all().map {
+                BlockDto(it.id, it.dateIso, it.startTime, it.endTime, it.title, it.colorHex, it.completed, it.createdAtMillis)
+            },
+            reminders = database.reminderDao().all().map {
+                ReminderDto(it.id, it.title, it.timeLabel, it.repeatDaily, it.enabled, it.createdAtMillis)
+            },
             studyRecords = database.studyDao().recordsOnce().map {
                 StudyRecordDto(it.id, it.dateIso, it.kind, it.topicId, it.value)
             },
@@ -206,6 +78,7 @@ class BackupRepository @Inject constructor(
                     icon = it.icon,
                     color = it.colorHex,
                     createdAt = it.createdAt,
+                    archived = it.isArchived,
                     schedule = it.schedule,
                     routineTags = it.routineTags,
                     reminderTime = it.reminderTime,
@@ -321,13 +194,36 @@ class BackupRepository @Inject constructor(
                 )
             }
         )
-        json.encodeToString(dto)
+        return json.encodeToString(dto)
     }
 
-    suspend fun importJson(rawJson: String) = withContext(Dispatchers.IO) {
-        val dto = json.decodeFromString<ZenFlowBackupDto>(rawJson)
+    fun preview(raw: String): String {
+        val dto = BackupFormat.validate(raw)
+        val legacy = if (dto.schemaVersion < 4) " Older format. Existing time blocks and reminders will stay." else ""
+        return "Replace local data with ${dto.habits.size} habits, ${dto.goals.size + dto.majorTodos.size} tasks, " +
+            "${dto.journal.size} journal entries, ${dto.studySessions.size} study sessions, " +
+            "${dto.timeBlocks.size} blocks and ${dto.reminders.size} reminders? A private recovery copy will be saved.$legacy"
+    }
+
+    suspend fun importJson(rawJson: String, saveRecovery: (String) -> Unit) = withContext(Dispatchers.IO) {
+        val dto = BackupFormat.validate(rawJson)
         val oldHabits = database.habitDao().getAllHabitsOnce()
         database.withTransaction {
+            val before = snapshot()
+            BackupFormat.validate(before, allowEmpty = true)
+            saveRecovery(before)
+            if (dto.schemaVersion >= 4) {
+                database.timeBlockDao().clear()
+                database.reminderDao().clear()
+                dto.timeBlocks.forEach {
+                    database.timeBlockDao().upsertBlock(TimeBlockEntity(it.id, it.date, it.start, it.end,
+                        it.title, it.color, it.done, it.created))
+                }
+                dto.reminders.forEach {
+                    database.reminderDao().upsertReminder(ReminderEntity(it.id, it.title, it.time, it.repeat,
+                        it.enabled, it.created))
+                }
+            }
             database.habitDao().deleteAllHabits()
             database.goalDao().deleteAllGoals()
             database.majorTodoDao().deleteAllTodos()
@@ -347,6 +243,7 @@ class BackupRepository @Inject constructor(
                         name = h.name,
                         icon = h.icon,
                         colorHex = h.color,
+                        isArchived = h.archived,
                         schedule = h.schedule,
                         routineTags = h.routineTags,
                         reminderTime = h.reminderTime?.takeIf { value ->
@@ -504,6 +401,7 @@ class BackupRepository @Inject constructor(
                 )
             }
         }
+        restoreGeneration.value += 1
         oldHabits.forEach { alerts.cancel(it.id) }
         database.habitDao().getAllHabitsOnce().forEach { alerts.schedule(it) }
     }

@@ -52,7 +52,7 @@ class StudyViewModel @Inject constructor(
     private val filterFlow = MutableStateFlow("all")
     private val heatmapModeFlow = MutableStateFlow(HeatmapMode.MONTHLY)
     private val periodOffsetFlow = MutableStateFlow(0)
-    private val selectedDateFlow = MutableStateFlow<String?>(DateUtils.todayIso())
+    private val selectedDateFlow = MutableStateFlow<String?>(null)
 
     val uiState: StateFlow<StudyUiState> = combine(
         studyDao.observeAllTopics(),
@@ -60,7 +60,8 @@ class StudyViewModel @Inject constructor(
         filterFlow,
         heatmapModeFlow,
         periodOffsetFlow,
-        selectedDateFlow
+        selectedDateFlow,
+        com.zenflow.app.core.util.localDates
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val allTopics = values[0] as List<StudyTopicEntity>
@@ -69,7 +70,7 @@ class StudyViewModel @Inject constructor(
         val filter = values[2] as String
         val mode = values[3] as HeatmapMode
         val offset = values[4] as Int
-        val selectedDate = values[5] as String?
+        val selectedDate = (values[5] as String?) ?: (values[6] as String)
 
         val sessionsByTopic = allSessions.groupBy { it.topicId }
         val visibleTopics = (if (filter == "all") allTopics else allTopics.filter { it.status == filter })

@@ -37,7 +37,8 @@ class AnalyticsViewModel @Inject constructor(
         habitDao.observeAllCompletions(),
         goalDao.observeAllGoals(),
         journalDao.observeAllEntries(),
-        pomodoroDao.observeAllSessions()
+        pomodoroDao.observeAllSessions(),
+        com.zenflow.app.core.util.localDates
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val rangeDays = values[0] as Int

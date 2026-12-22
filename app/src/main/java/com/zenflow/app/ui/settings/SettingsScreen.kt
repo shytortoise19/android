@@ -64,40 +64,12 @@ fun SettingsScreen(
             viewModel.clearStatus()
         }
     }
-    var confirmImport by remember { mutableStateOf(false) }
+
 
     val notificationPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted -> viewModel.setRemindersEnabled(granted) }
 
-    val exportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json")
-    ) { uri ->
-        if (uri != null) viewModel.exportBackupToUri(uri)
-    }
-
-    val importLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) viewModel.importBackupFromUri(uri)
-    }
-
-    if (confirmImport) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { confirmImport = false },
-            title = { Text("Import a backup?") },
-            text = { Text("Imported data can change existing entries. Export your current data first if you want to keep a copy.") },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
-                    confirmImport = false
-                    importLauncher.launch(arrayOf("application/json", "*/*"))
-                }) { Text("Choose file") }
-            },
-            dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { confirmImport = false }) { Text("Cancel") }
-            }
-        )
-    }
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -237,35 +209,62 @@ fun SettingsScreen(
             }
         }
 
-        // Data Backup (JSON)
-        item {
-            ZenCard(modifier = Modifier.fillMaxWidth()) {
-                Text("Data Backup (JSON)", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "Save a JSON copy of your data in a private location. You can also import a ZenFlow backup.",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = ZenTextMuted
-                )
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = { exportLauncher.launch("zenflow-backup-${DateUtils.todayIso()}.json") },
-                        colors = ButtonDefaults.buttonColors(containerColor = ZenTerracotta),
-                        shape = RoundedCornerShape(50)
-                    ) {
-                        Text("Export JSON")
-                    }
-                    OutlinedButton(
-                        onClick = { confirmImport = true },
-                        shape = RoundedCornerShape(50)
-                    ) {
-                        Text("Import JSON")
-                    }
-                }
-            }
-        }
+        item { BackupControls(viewModel) }
 
         item { Spacer(Modifier.height(16.dp)) }
+    }
+}
+
+@Composable
+private fun BackupControls(vm: SettingsViewModel) {
+    var password by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var plain by remember { mutableStateOf(false) }
+    val summary by vm.preview.collectAsStateWithLifecycle()
+    val busy by vm.busy.collectAsStateWithLifecycle()
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri != null && password.length >= 12 && password == confirm) vm.export(uri, password)
+        password = ""
+        confirm = ""
+    }
+    val legacy = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
+        if (it != null) vm.export(it, "")
+    }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
+        if (it != null) vm.inspect(it, password)
+        password = ""
+        confirm = ""
+    }
+    ZenCard(Modifier.fillMaxWidth()) {
+        Text("Private backup", style = MaterialTheme.typography.titleLarge)
+        Text("Choose a password of at least 12 characters. Keep it safe. It cannot be recovered.")
+        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), singleLine = true,
+            visualTransformation = PasswordVisualTransformation(), label = { Text("Backup password") })
+        OutlinedTextField(confirm, { confirm = it }, Modifier.fillMaxWidth(), singleLine = true,
+            visualTransformation = PasswordVisualTransformation(), label = { Text("Repeat for export") })
+        Button(enabled = !busy && password.length >= 12 && password == confirm,
+            onClick = { export.launch("ZenFlow-${DateUtils.todayIso()}.zen") }) { Text("Export encrypted backup") }
+        Text("For an older JSON file leave the password blank. Restore replaces local records after preview.")
+        OutlinedButton(enabled = !busy, onClick = { pick.launch(arrayOf("*/*")) }) { Text("Preview backup") }
+        OutlinedButton(enabled = !busy, onClick = { vm.inspect(null, "") }) { Text("Preview previous local copy") }
+        androidx.compose.material3.TextButton(enabled = !busy, onClick = { plain = true }) { Text("Export readable JSON") }
+        if (busy) Text("Working…")
+    }
+    if (plain || summary != null) {
+        fun cancel() { plain = false; vm.discard() }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = ::cancel,
+            title = { Text(if (plain) "Export without encryption?" else "Confirm replacement") },
+            text = { Text(if (plain) "Anyone with the file can read your journal, moods and other personal records." else summary.orEmpty()) },
+            confirmButton = {
+                Button(enabled = !busy, onClick = {
+                    if (plain) {
+                        plain = false
+                        legacy.launch("ZenFlow-${DateUtils.todayIso()}.json")
+                    } else vm.restore()
+                }) { Text(if (plain) "Export JSON" else "Replace data") }
+            },
+            dismissButton = { OutlinedButton(onClick = ::cancel) { Text("Cancel") } }
+        )
     }
 }

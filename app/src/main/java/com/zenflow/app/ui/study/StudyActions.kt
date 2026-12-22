@@ -13,7 +13,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zenflow.app.core.util.DateUtils
 import com.zenflow.app.domain.study.*
 import com.zenflow.app.ui.pomodoro.PomodoroPhase
-import com.zenflow.app.ui.pomodoro.PomodoroViewModel
+import com.zenflow.app.ui.pomodoro.FocusEngine
 import com.zenflow.app.ui.theme.*
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -21,25 +21,29 @@ import java.time.LocalDate
 @Composable
 fun StudyActions(
     coach: StudyPlanViewModel,
-    timer: PomodoroViewModel,
+    timer: FocusEngine,
     compact: Boolean,
     openTimer: () -> Unit,
-    openHabits: () -> Unit = {}
+    evening: Boolean = false,
+    insights: Boolean = false
 ) {
     val log by coach.log.collectAsStateWithLifecycle()
     val now by coach.now.collectAsStateWithLifecycle()
-    val goals by coach.todayGoals.collectAsStateWithLifecycle()
     val timerState by timer.uiState.collectAsStateWithLifecycle()
     val day = now.toLocalDate()
     val plan = remember(log, day) { log.plan(day) }
     val due = remember(log, day) { log.revisions(day) }
-    val next = plan.firstOrNull { it.done < it.goal }?.topic ?: due.firstOrNull()?.topic
-        ?: log.topics.firstOrNull { it.status != "mastered" }
+    val next = plan.firstOrNull { it.done < it.goal }?.topic
+        ?: if (compact) null else due.firstOrNull()?.topic ?: log.topics.firstOrNull { it.status != "mastered" }
     val busy = timerState.phase != PomodoroPhase.IDLE
     var dialog by rememberSaveable { mutableStateOf("") }
-    val sunday = day.dayOfWeek == DayOfWeek.SUNDAY
+    if (evening && !busy) return
 
-    ZenCard(Modifier.fillMaxWidth()) {
+    if (insights) {
+        val week = remember(log, day) { log.review(day) }
+        Text("${week.completed} of ${week.planned} planned blocks · ${week.extra} extra")
+        Button(onClick = { dialog = "review" }) { Text("Weekly review · 5 min") }
+    } else ZenCard(Modifier.fillMaxWidth()) {
         Text(if (busy) "Focus in progress" else if (next == null) "Plan your study" else if (plan.isNotEmpty() && plan.all { it.done >= it.goal } && due.isEmpty()) "Plan complete · Optional extra session" else "Up next",
             style = MaterialTheme.typography.labelMedium, color = ZenForest)
         if (busy) {
@@ -52,28 +56,19 @@ fun StudyActions(
             }
             Button(onClick = { timer.startStudy(next, false); openTimer() },
                 modifier = Modifier.fillMaxWidth()) { Text("Start · 25 min") }
-            OutlinedButton(onClick = { timer.startStudy(next, true); openTimer() },
+            if (!compact) OutlinedButton(onClick = { timer.startStudy(next, true); openTimer() },
                 modifier = Modifier.fillMaxWidth()) { Text("Just do 2 minutes") }
         } else {
             Text("Choose a subject and how many 25-minute sessions to aim for.")
         }
-        TextButton(onClick = { dialog = "plan" }) {
-            Text(if (plan.isEmpty()) "Plan study sessions" else "Today's plan · ${plan.sumOf { it.done }}/${plan.sumOf { it.goal }} Pomodoros")
+        if (!compact || (next == null && !busy)) TextButton(onClick = { dialog = "plan" }) {
+            Text(if (compact) "Plan a session" else "Study plan")
         }
-        if (due.isNotEmpty()) {
+        if (!compact && !busy) TextButton(onClick = openTimer) { Text("Free focus") }
+        if (!compact && due.isNotEmpty()) {
             TextButton(onClick = { dialog = "revision" }) {
                 Text("Review due · ${due.first().topic.title()}" + if (due.size > 1) " +${due.size - 1}" else "")
             }
-        }
-        if (compact && now.hour < 12) {
-            TextButton(onClick = { dialog = "tasks" }) {
-                Text("Morning plan · ${goals.size.coerceAtMost(3)}/3 tasks")
-            }
-        } else if (compact && now.hour >= 18) {
-            TextButton(onClick = openHabits) { Text("Evening check-in · Tick habits") }
-        }
-        if (!compact || sunday) {
-            TextButton(onClick = { dialog = "review" }) { Text("Weekly review · 5 min") }
         }
     }
     val close = { dialog = "" }
@@ -90,20 +85,6 @@ fun StudyActions(
                     openTimer()
                 }) { Text("Review for 2 minutes") }
             }
-        }
-        "tasks" -> StudyDialog("Three priorities", close) {
-            goals.take(3).forEach { Text(it.text) }
-            var first by rememberSaveable { mutableStateOf("") }
-            var second by rememberSaveable { mutableStateOf("") }
-            var third by rememberSaveable { mutableStateOf("") }
-            val slots = 3 - goals.size
-            if (slots > 0) OutlinedTextField(first, { first = it }, label = { Text("Next priority") }, singleLine = true)
-            if (slots > 1) OutlinedTextField(second, { second = it }, label = { Text("Another task") }, singleLine = true)
-            if (slots > 2) OutlinedTextField(third, { third = it }, label = { Text("Last task") }, singleLine = true)
-            if (slots > 0) Button(onClick = {
-                coach.addGoals(listOf(first, second, third))
-                close()
-            }, enabled = listOf(first, second, third).any { it.isNotBlank() }) { Text("Add to Daily Planner") }
         }
         "review" -> WeeklyDialog(log, day, coach, close)
     }
@@ -180,6 +161,7 @@ private fun WeeklyDialog(log: StudyLog, today: LocalDate, coach: StudyPlanViewMo
             TextButton(enabled = weeks > 0, onClick = { weeks-- }) { Text("Next") }
         }
         Text("${review.completed} of ${review.planned} planned Pomodoros completed")
+        if (review.extra > 0) Text("${review.extra} extra blocks beyond individual targets")
         Text("Best day · " + (review.bestDay?.let { DateUtils.formatDisplayDate(it) } ?: "No study yet"))
         Text("Least study time · " + (review.leastStudied ?: "No subjects yet"))
         Text("Early stops", style = MaterialTheme.typography.titleMedium)

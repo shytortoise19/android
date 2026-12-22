@@ -39,9 +39,9 @@ class RoutinesViewModel @Inject constructor(
     val uiState: StateFlow<RoutinesUiState> = combine(
         routineDao.observeAllSteps(),
         routineDao.observeAllCompletions(),
-        activePeriodFlow
-    ) { steps, completions, period ->
-        val today = DateUtils.todayIso()
+        activePeriodFlow,
+        com.zenflow.app.core.util.localDates
+    ) { steps, completions, period, today ->
         val doneTodayIds = completions.filter { it.dateIso == today }.map { it.stepId }.toSet()
 
         val morning = steps.filter { it.period == "morning" }

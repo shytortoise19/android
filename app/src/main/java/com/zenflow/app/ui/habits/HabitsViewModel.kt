@@ -9,8 +9,6 @@ import com.zenflow.app.core.util.dueOn
 import com.zenflow.app.core.util.streaks
 import com.zenflow.app.worker.HabitAlerts
 import java.time.LocalDate
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.delay
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
@@ -32,8 +30,6 @@ data class HabitsUiState(
 ) {
     private val date = LocalDate.parse(todayIso)
     val scheduled = habits.filter { it.entity.dueOn(date) }
-    val completedTodayCount = scheduled.count { it.completedToday }
-    val totalCount = scheduled.size
 }
 
 @HiltViewModel
@@ -44,16 +40,9 @@ class HabitsViewModel @Inject constructor(
     val uiState: StateFlow<HabitsUiState> = combine(
         habitDao.observeActiveHabits(),
         habitDao.observeAllCompletions(),
-        flow {
-            while (true) {
-                val now = java.time.ZonedDateTime.now()
-                emit(now.toLocalDate())
-                val midnight = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
-                delay(java.time.Duration.between(now, midnight).toMillis().coerceAtLeast(1))
-            }
-        }
-    ) { habits, completions, date ->
-        val today = date.toString()
+        com.zenflow.app.core.util.localDates
+    ) { habits, completions, today ->
+        val date = LocalDate.parse(today)
         val byHabit = completions.groupBy { it.habitId }
         val items = habits.map { habit ->
             val dates = byHabit[habit.id].orEmpty().map { it.dateIso }.toSet()

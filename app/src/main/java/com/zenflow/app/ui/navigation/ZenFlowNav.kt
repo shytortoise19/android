@@ -56,7 +56,6 @@ import androidx.navigation.navArgument
 import com.zenflow.app.ui.analytics.AnalyticsScreen
 import com.zenflow.app.ui.dashboard.DashboardScreen
 import com.zenflow.app.ui.habits.HabitsScreen
-import com.zenflow.app.ui.majortodo.MajorTodoScreen
 import com.zenflow.app.ui.planner.DailyPlannerScreen
 import com.zenflow.app.ui.pomodoro.PomodoroScreen
 import com.zenflow.app.ui.routines.RoutinesScreen
@@ -78,8 +77,8 @@ enum class ZenFlowRoute(
     DASHBOARD("dashboard", "Dashboard", Icons.Default.Dashboard, shortLabel = "Home"),
     PLANNER("planner", "Daily Planner", Icons.Default.EventNote, shortLabel = "Planner"),
     HABITS("habits", "Habits", Icons.Default.CheckCircle),
-    MAJOR_TODO("major_todo", "Goals", Icons.Default.Star),
-    STUDY("study", "Study Tracker", Icons.Default.School),
+    JOURNAL("journal", "Journal", Icons.Default.Star),
+    STUDY("study", "Study Tracker", Icons.Default.School, shortLabel = "Study"),
     ROUTINES("routines", "Routines", Icons.Default.WbSunny),
     ANALYTICS("analytics", "Analytics", Icons.Default.Analytics),
     SETTINGS("settings", "Settings", Icons.Default.Settings),
@@ -89,8 +88,9 @@ enum class ZenFlowRoute(
 private val BOTTOM_BAR_ROUTES = listOf(
     ZenFlowRoute.DASHBOARD,
     ZenFlowRoute.PLANNER,
+    ZenFlowRoute.STUDY,
     ZenFlowRoute.HABITS,
-    ZenFlowRoute.MAJOR_TODO
+    ZenFlowRoute.JOURNAL
 )
 
 private const val TOPIC_DETAIL_ROUTE = "topic_detail/{topicId}"
@@ -125,7 +125,7 @@ fun ZenFlowApp(onLockNow: () -> Unit) {
         ModalBottomSheet(onDismissRequest = { showMore = false }, containerColor = ZenSurface) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 ZenFlowRoute.entries.filter {
-                    it !in BOTTOM_BAR_ROUTES && it != ZenFlowRoute.POMODORO
+                    it == ZenFlowRoute.SETTINGS || it == ZenFlowRoute.ANALYTICS
                 }.forEach { dest ->
                     ListItem(
                         headlineContent = { Text(dest.label) },
@@ -190,19 +190,6 @@ fun ZenFlowApp(onLockNow: () -> Unit) {
                             )
                         )
                     }
-                    NavigationBarItem(
-                        selected = currentRoute !in BOTTOM_BAR_ROUTES,
-                        onClick = { showMore = true },
-                        icon = { Icon(Icons.Default.MoreHoriz, contentDescription = null) },
-                        label = { Text("More", maxLines = 1) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = ZenForest,
-                            selectedTextColor = ZenForest,
-                            indicatorColor = ZenSurfaceVariant,
-                            unselectedIconColor = ZenTextMuted,
-                            unselectedTextColor = ZenTextMuted
-                        )
-                    )
                 }
             }
         }
@@ -211,6 +198,7 @@ fun ZenFlowApp(onLockNow: () -> Unit) {
             navController = navController,
             modifier = Modifier.padding(innerPadding),
             onNavigate = ::navigateTo,
+            profile = { showMore = true },
             onLockNow = onLockNow
         )
     }
@@ -221,9 +209,12 @@ private fun ZenFlowNavHost(
     navController: NavHostController,
     modifier: Modifier,
     onNavigate: (ZenFlowRoute) -> Unit,
+    profile: () -> Unit,
     onLockNow: () -> Unit
 ) {
-    val timer = androidx.hilt.navigation.compose.hiltViewModel<com.zenflow.app.ui.pomodoro.PomodoroViewModel>()
+    val notebook = androidx.hilt.navigation.compose.hiltViewModel<com.zenflow.app.ui.dashboard.DashboardViewModel>()
+    val habits = androidx.hilt.navigation.compose.hiltViewModel<com.zenflow.app.ui.habits.HabitsViewModel>()
+    val timer = androidx.hilt.navigation.compose.hiltViewModel<com.zenflow.app.ui.pomodoro.PomodoroViewModel>().engine
     val coach = androidx.hilt.navigation.compose.hiltViewModel<com.zenflow.app.ui.study.StudyPlanViewModel>()
     NavHost(
         navController = navController,
@@ -233,26 +224,21 @@ private fun ZenFlowNavHost(
         exitTransition = { fadeOut(animationSpec = tween(450)) }
     ) {
         composable(ZenFlowRoute.DASHBOARD.route) {
-            DashboardScreen(
-                studyActions = {
-                    com.zenflow.app.ui.study.StudyActions(coach, timer, compact = true,
-                        openTimer = { onNavigate(ZenFlowRoute.POMODORO) },
-                        openHabits = { onNavigate(ZenFlowRoute.HABITS) })
-                },
-                onNavigateToPomodoro = { onNavigate(ZenFlowRoute.POMODORO) },
-                onNavigateToHabits = { onNavigate(ZenFlowRoute.HABITS) },
-                onNavigateToGoals = { onNavigate(ZenFlowRoute.PLANNER) },
-                onNavigateToJournal = { onNavigate(ZenFlowRoute.PLANNER) }
-            )
+            DashboardScreen(notebook, habits, studyActions = { evening ->
+                com.zenflow.app.ui.study.StudyActions(coach, timer, compact = true,
+                    openTimer = { onNavigate(ZenFlowRoute.POMODORO) }, evening = evening)
+            }, profile = profile, journal = { onNavigate(ZenFlowRoute.JOURNAL) })
         }
         composable(ZenFlowRoute.PLANNER.route) { DailyPlannerScreen() }
-        composable(ZenFlowRoute.HABITS.route) { HabitsScreen() }
-        composable(ZenFlowRoute.MAJOR_TODO.route) { MajorTodoScreen() }
+        composable(ZenFlowRoute.HABITS.route) {
+            HabitsScreen(habits, openRoutines = { onNavigate(ZenFlowRoute.ROUTINES) })
+        }
+        composable(ZenFlowRoute.JOURNAL.route) { com.zenflow.app.ui.dashboard.JournalScreen(notebook) }
         composable(ZenFlowRoute.ROUTINES.route) { RoutinesScreen() }
         composable(ZenFlowRoute.STUDY.route) {
             StudyScreen(
-                studyActions = {
-                    com.zenflow.app.ui.study.StudyActions(coach, timer, compact = false,
+                studyActions = { insights ->
+                    com.zenflow.app.ui.study.StudyActions(coach, timer, compact = false, insights = insights,
                         openTimer = { onNavigate(ZenFlowRoute.POMODORO) })
                 },
                 onOpenTopicDetail = { topicId ->

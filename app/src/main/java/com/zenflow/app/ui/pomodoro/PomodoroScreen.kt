@@ -73,7 +73,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 @Composable
-fun PomodoroScreen(viewModel: PomodoroViewModel = hiltViewModel()) {
+fun PomodoroScreen(viewModel: FocusEngine) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     var askReason by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }

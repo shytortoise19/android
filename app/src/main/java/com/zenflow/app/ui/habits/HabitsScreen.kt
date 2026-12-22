@@ -41,18 +41,19 @@ private val HABIT_COLORS = listOf("#7CA378", "#C0785C", "#D4A843", "#1B4D42", "#
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun HabitsScreen(viewModel: HabitsViewModel = hiltViewModel()) {
+fun HabitsScreen(viewModel: HabitsViewModel, openRoutines: () -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var editor by rememberSaveable { mutableStateOf<String?>(null) }
+    var all by rememberSaveable { mutableStateOf(false) }
     var remaining by rememberSaveable { mutableStateOf(false) }
     var tag by rememberSaveable { mutableStateOf<String?>(null) }
     val tags = state.habits.flatMap { it.entity.tags() }.distinctBy { it.lowercase() }
     val selected = tag?.takeIf { it in tags }
     val today = LocalDate.parse(state.todayIso)
     val visible = state.habits.filter { item ->
-        (selected == null || item.entity.tags().any { it.equals(selected, true) }) &&
+        (all || item in state.scheduled) && (selected == null || item.entity.tags().any { it.equals(selected, true) }) &&
             (!remaining || (item in state.scheduled && !item.completedToday))
-    }.sortedBy { it !in state.scheduled }
+    }.groupBy { selected ?: it.entity.tags().firstOrNull() ?: "Other habits" }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -63,8 +64,7 @@ fun HabitsScreen(viewModel: HabitsViewModel = hiltViewModel()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(state.displayDate, style = MaterialTheme.typography.labelMedium)
-                    Text("${state.completedTodayCount} of ${state.totalCount} done today",
-                        style = MaterialTheme.typography.titleLarge)
+                    TextButton(onClick = openRoutines) { Text("Routine steps") }
                 }
                 Button(onClick = { editor = "" }) { Text("Add habit") }
             }
@@ -72,6 +72,7 @@ fun HabitsScreen(viewModel: HabitsViewModel = hiltViewModel()) {
         if (state.habits.isNotEmpty()) {
             item {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(all, { all = !all; remaining = false }, { Text("All habits") })
                     FilterChip(remaining, { remaining = !remaining }, { Text("Still to do") })
                     tags.forEach { name ->
                         FilterChip(selected == name, { tag = if (selected == name) null else name },
@@ -86,12 +87,14 @@ fun HabitsScreen(viewModel: HabitsViewModel = hiltViewModel()) {
                     if (state.habits.isEmpty()) Text("Add your first habit to plan a daily, weekly or monthly routine.")
                     else {
                         Text("No habits match these filters.")
-                        TextButton(onClick = { tag = null; remaining = false }) { Text("Show all habits") }
+                        TextButton(onClick = { tag = null; remaining = false; all = true }) { Text("Show all habits") }
                     }
                 }
             }
         }
-        items(visible, key = { it.entity.id }) { item ->
+        visible.forEach { (group, rows) ->
+            item { Text(group, style = MaterialTheme.typography.titleMedium) }
+            items(rows, key = { it.entity.id }) { item ->
             val habit = item.entity
             val due = item in state.scheduled
             ZenCard(Modifier.fillMaxWidth()) {
@@ -138,6 +141,7 @@ fun HabitsScreen(viewModel: HabitsViewModel = hiltViewModel()) {
         }
     }
 
+    }
     editor?.let { id ->
         val original = state.habits.find { it.entity.id == id }?.entity
         if (id.isEmpty() || original != null) {
