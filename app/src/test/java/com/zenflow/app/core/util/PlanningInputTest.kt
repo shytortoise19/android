@@ -5,6 +5,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlanningInputTest {
+    @Test fun journalWindowWrapsAtMidnight() {
+        val bedtime = 30
+        assertFalse(inJournalWindow(21 * 60 + 29, bedtime))
+        assertTrue(inJournalWindow(21 * 60 + 30, bedtime))
+        assertTrue(inJournalWindow(0, bedtime))
+        assertTrue(inJournalWindow(89, bedtime))
+        assertFalse(inJournalWindow(90, bedtime))
+        assertFalse(inJournalWindow(12 * 60, bedtime))
+        assertTrue(inJournalWindow(22 * 60, 23 * 60))
+    }
+
     @Test fun optionalDeadline() {
         assertTrue(validDeadline(""))
         assertTrue(validDeadline("2028-02-29"))

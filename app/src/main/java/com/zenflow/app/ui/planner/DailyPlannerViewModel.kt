@@ -1,5 +1,8 @@
 package com.zenflow.app.ui.planner
 
+import com.zenflow.app.core.util.inJournalWindow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.zenflow.app.core.util.DateUtils
@@ -92,9 +95,15 @@ class DailyPlannerViewModel @Inject constructor(
 
     private val plannerExtras = combine(
         reminderDao.observeAllReminders(),
-        preferencesRepository.bedtimeMinutesOfDay
-    ) { reminders, bedtimeMins ->
-        reminders to bedtimeMins
+        preferencesRepository.bedtimeMinutesOfDay,
+        flow {
+            while (true) {
+                emit(LocalTime.now())
+                delay(60_000L - System.currentTimeMillis() % 60_000L)
+            }
+        }
+    ) { reminders, bedtimeMins, now ->
+        Triple(reminders, bedtimeMins, now)
     }
 
     private val plannerState = combine(
@@ -121,12 +130,11 @@ class DailyPlannerViewModel @Inject constructor(
         val total = todayGoals.size
         val pct = if (total > 0) ((done.toFloat() / total) * 100f).roundToInt() else 0
 
-        val now = LocalTime.now()
+        val now = extras.third
         val nowHhMm = "%02d:%02d".format(now.hour, now.minute)
         val nowMins = now.hour * 60 + now.minute
         val bedtimeMins = extras.second
-        val windDownStart = (bedtimeMins - 180).coerceAtLeast(0)
-        val nearBedtime = nowMins >= windDownStart || nowMins < 240
+        val nearBedtime = inJournalWindow(nowMins, bedtimeMins)
 
         val sortedBlocks = blocks.sortedBy { it.startTime }
         val nextBlock = sortedBlocks.firstOrNull { !it.completed && it.startTime >= nowHhMm }

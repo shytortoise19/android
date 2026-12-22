@@ -361,34 +361,6 @@ fun DailyPlannerScreen(viewModel: DailyPlannerViewModel = hiltViewModel()) {
             }
         }
 
-        // ============================================================
-        // SECTION 2 & 3: BEDTIME-AWARE ORDERING
-        // Near bedtime: End-of-Day Reset appears first; scroll vertically to reach Daily Goals & Journal.
-        // ============================================================
-        if (state.isNearBedtime) {
-            item {
-                EndOfDayResetCard(
-                    dayRating = dayRating,
-                    onDayRatingChange = { dayRating = it; savedBanner = false },
-                    win = win,
-                    onWinChange = { win = it; savedBanner = false },
-                    happyMoment = happyMoment,
-                    onHappyMomentChange = { happyMoment = it; savedBanner = false },
-                    improve = improve,
-                    onImproveChange = { improve = it; savedBanner = false },
-                    tomorrowPriority = tomorrowPriority,
-                    onTomorrowPriorityChange = { tomorrowPriority = it; savedBanner = false },
-                    savedBanner = savedBanner,
-                    onSave = {
-                        viewModel.saveJournalAndReset(
-                            mood, journalContent, dayRating, win, happyMoment, improve, tomorrowPriority
-                        )
-                        savedBanner = true
-                    }
-                )
-            }
-        }
-
         // SECTION 2: DAILY GOALS (no completion percentage)
         item {
             Row(
@@ -480,7 +452,7 @@ fun DailyPlannerScreen(viewModel: DailyPlannerViewModel = hiltViewModel()) {
         }
 
         // ============================================================
-        // SECTION 3: JOURNAL (& END-OF-DAY RESET when not near bedtime)
+        // Journal and optional bedtime reflection
         // ============================================================
         item {
             Text("Journal", style = MaterialTheme.typography.titleLarge)
@@ -496,7 +468,7 @@ fun DailyPlannerScreen(viewModel: DailyPlannerViewModel = hiltViewModel()) {
                     maxLines = 6,
                     modifier = Modifier.fillMaxWidth()
                 )
-                if (state.isNearBedtime) {
+                if (!state.isNearBedtime) {
                     Spacer(Modifier.height(10.dp))
                     Button(
                         onClick = {
@@ -508,11 +480,12 @@ fun DailyPlannerScreen(viewModel: DailyPlannerViewModel = hiltViewModel()) {
                         colors = ButtonDefaults.buttonColors(containerColor = ZenForest),
                         shape = RoundedCornerShape(50)
                     ) { Text("Save Journal") }
+                    if (savedBanner) Text("Saved", color = ZenOlive)
                 }
             }
         }
 
-        if (!state.isNearBedtime) {
+        if (state.isNearBedtime) {
             item {
                 EndOfDayResetCard(
                     dayRating = dayRating,
@@ -559,7 +532,7 @@ private fun EndOfDayResetCard(
         modifier = Modifier.fillMaxWidth(),
         containerColor = PastelMint.copy(alpha = 0.28f)
     ) {
-        Text("END-OF-DAY RESET", style = MaterialTheme.typography.titleMedium, color = ZenForest)
+        Text("End-of-day reset", style = MaterialTheme.typography.titleMedium, color = ZenForest)
         Spacer(Modifier.height(6.dp))
         Text("Day Rating ($dayRating / 5)", style = MaterialTheme.typography.labelMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

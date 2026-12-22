@@ -269,8 +269,6 @@ fun DashboardScreen(
                         .clickable { onNavigateToHabits() }
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        ZenProgressRing(percent = state.habitPercent, color = ZenSage, size = 54.dp)
-                        Spacer(Modifier.width(12.dp))
                         Column {
                             Text("Habits", style = MaterialTheme.typography.titleMedium)
                             Text(

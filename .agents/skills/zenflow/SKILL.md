@@ -7,9 +7,9 @@ description: Use when modifying ZenFlow Android features, Compose screens, stora
 
 Start under app/src/main/java/com/zenflow/app. Check git status and use targeted searches for changed symbols. Read only the relevant screen and ViewModel in ui/<feature> first. PROGRESS.md is historical. Refresh this map when routing or ownership changes.
 
-- MainActivity gates ui/navigation/ZenFlowNav.kt behind ui/lock PIN or biometrics. Compact navigation covers dashboard, planner, habits and majortodo. Check drawer and wide layouts when changing routes.
+- MainActivity gates ui/navigation/ZenFlowNav.kt behind ui/lock PIN or biometrics. Bottom navigation on all widths covers dashboard, planner, habits and majortodo. More opens a bottom sheet for study, routines, analytics and settings.
 - dashboard shows daily progress and shortcuts. planner owns daily goals, journal, mood and scheduling. CalendarSection requests read-only access on tap. DailyPlannerViewModel and data/repository/GoogleCalendarRepository.kt load today’s primary calendar events into memory. Hide clears the list. Verify Google Calendar API and Android OAuth package and signing certificate configuration before device tests.
-- habits tracks recurring habits. majortodo manages longer-term tasks. routines groups repeatable activities. study contains topics and TopicDetail. pomodoro handles focus sessions with core audio and worker alerts.
+- habits shows one checklist with counts and streaks. The planner Journal shows the reset from three hours before bedtime until one hour after. majortodo manages longer-term tasks. routines groups repeatable activities. study contains topics and TopicDetail. pomodoro handles focus sessions with core audio and worker alerts.
 - analytics uses domain calculators. settings covers preferences and JSON backup. Check data/repository/BackupRepository.kt when changing persisted fields.
 - For Room schema changes inspect Entities.kt, relevant DAOs, ZenFlowDatabase.kt and di/DatabaseModule.kt. Preserve migration paths and existing encrypted data if core/security/KeystoreManager.kt cannot load a key.
 - Planner blocks, task reminders and profile times use ui/theme/TimeButton.kt (24-hour time). See core/util/PlanningInput.kt and PlanningInputTest.kt for date and same-day block validation. Open-only filters are local UI state and leave reminders visible.

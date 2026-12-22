@@ -42,7 +42,6 @@ data class DashboardUiState(
     val formattedDate: String = DateUtils.formatDisplayDate(DateUtils.todayIso()),
     val completedHabitsCount: Int = 0,
     val totalHabitsCount: Int = 0,
-    val habitPercent: Int = 0,
     val completedGoalsCount: Int = 0,
     val totalGoalsCount: Int = 0,
     val goalPercent: Int = 0,
@@ -129,7 +128,6 @@ class DashboardViewModel @Inject constructor(
 
         val completedHabits = todayHabitItems.count { it.completedToday }
         val totalHabits = todayHabitItems.size
-        val habitPct = if (totalHabits > 0) ((completedHabits.toFloat() / totalHabits) * 100f).roundToInt() else 0
 
         val completedGoals = goals.count { it.completed }
         val totalGoals = goals.size
@@ -167,7 +165,6 @@ class DashboardViewModel @Inject constructor(
             formattedDate = DateUtils.formatDisplayDate(today),
             completedHabitsCount = completedHabits,
             totalHabitsCount = totalHabits,
-            habitPercent = habitPct,
             completedGoalsCount = completedGoals,
             totalGoalsCount = totalGoals,
             goalPercent = goalPct,
