@@ -5,7 +5,10 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "habits")
+@Entity(
+    tableName = "habits",
+    indices = [Index("routineId")]
+)
 data class HabitEntity(
     @PrimaryKey val id: String,
     val name: String,
@@ -15,7 +18,9 @@ data class HabitEntity(
     val isArchived: Boolean = false,
     @androidx.room.ColumnInfo(defaultValue = "'daily'") val schedule: String = "daily",
     @androidx.room.ColumnInfo(defaultValue = "''") val routineTags: String = "",
-    val reminderTime: String? = null
+    val reminderTime: String? = null,
+    val routineId: String? = null,
+    @androidx.room.ColumnInfo(defaultValue = "0") val sortOrder: Int = 0
 )
 
 @Entity(
@@ -46,7 +51,9 @@ data class DailyGoalEntity(
     val text: String,
     val priority: String,
     val completed: Boolean,
-    val createdAtMillis: Long = System.currentTimeMillis()
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    @androidx.room.ColumnInfo(defaultValue = "''") val note: String = "",
+    val deadlineIso: String? = null
 )
 
 @Entity(tableName = "major_todos")
@@ -57,7 +64,9 @@ data class MajorTodoEntity(
     val dueDateIso: String,
     val category: String,
     val completed: Boolean,
-    val createdAtIso: String
+    val createdAtIso: String,
+    @androidx.room.ColumnInfo(defaultValue = "''") val note: String = "",
+    @androidx.room.ColumnInfo(defaultValue = "'once'") val schedule: String = "once"
 )
 
 @Entity(tableName = "routines")
@@ -67,33 +76,6 @@ data class RoutineEntity(
     val icon: String = "🌿",
     val showAtTime: String? = null, // optional "HH:mm" (24-hour) — shown on Home once time is reached
     val sortOrder: Int = 0
-)
-
-@Entity(tableName = "routine_steps")
-data class RoutineStepEntity(
-    @PrimaryKey val id: String,
-    val period: String, // routine id ("morning", "night", or custom routine id)
-    val title: String,
-    val icon: String,
-    val sortOrder: Int = 0
-)
-
-@Entity(
-    tableName = "routine_completions",
-    primaryKeys = ["stepId", "dateIso"],
-    foreignKeys = [
-        ForeignKey(
-            entity = RoutineStepEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["stepId"],
-            onDelete = ForeignKey.CASCADE
-        )
-    ],
-    indices = [Index("dateIso")]
-)
-data class RoutineCompletionEntity(
-    val stepId: String,
-    val dateIso: String
 )
 
 @Entity(tableName = "study_topics")

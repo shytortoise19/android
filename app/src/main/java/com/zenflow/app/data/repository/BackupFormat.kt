@@ -55,6 +55,8 @@ data class HabitBackupDto(
     val schedule: String = "daily",
     val routineTags: String = "",
     val reminderTime: String? = null,
+    val routineId: String? = null,
+    val sortOrder: Int = 0,
     val completions: List<String> = emptyList()
 )
 
@@ -64,7 +66,9 @@ data class GoalBackupDto(
     val date: String,
     val text: String,
     val priority: String = "medium",
-    val completed: Boolean = false
+    val completed: Boolean = false,
+    val note: String = "",
+    val deadlineIso: String? = null
 )
 
 @Serializable
@@ -75,7 +79,9 @@ data class MajorTodoBackupDto(
     val dueDate: String = "",
     val category: String = "",
     val completed: Boolean = false,
-    val createdAt: String = ""
+    val createdAt: String = "",
+    val note: String = "",
+    val schedule: String = "once"
 )
 
 @Serializable
@@ -184,7 +190,7 @@ object BackupFormat {
     fun validate(raw: String, allowEmpty: Boolean = false): ZenFlowBackupDto {
         val keys = json.parseToJsonElement(raw).jsonObject.keys
         val dto = json.decodeFromString<ZenFlowBackupDto>(raw)
-        require(dto.schemaVersion in 1..7)
+        require(dto.schemaVersion in 1..9)
         require(keys.containsAll(listOf("habits", "goals", "majorTodos", "routines", "studyTopics",
             "studySessions", "topicNotes", "studyResources", "journal", "pomodoro")))
         if (dto.schemaVersion >= 3) require("studyRecords" in keys)
@@ -223,6 +229,13 @@ object BackupFormat {
         val dates = dto.journal.map { it.date } + dto.goals.map { it.date } + dto.timeBlocks.map { it.date } +
             dto.studySessions.map { it.dateIso } + dto.pomodoro.map { it.date } + dto.studyRecords.map { it.dateIso }
         dates.forEach { java.time.LocalDate.parse(it) }
+        dto.goals.forEach { g ->
+            g.deadlineIso?.takeIf { it.isNotBlank() }?.let { java.time.LocalDate.parse(it) }
+        }
+        dto.majorTodos.forEach { t ->
+            if (t.dueDate.isNotBlank()) java.time.LocalDate.parse(t.dueDate)
+            require(com.zenflow.app.core.util.validTaskSchedule(t.schedule))
+        }
         dto.habits.forEach { habit ->
             require(habit.name.isNotBlank())
             require(habit.schedule == "daily" ||

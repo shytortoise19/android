@@ -6,9 +6,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
-import com.zenflow.app.data.local.entity.RoutineCompletionEntity
 import com.zenflow.app.data.local.entity.RoutineEntity
-import com.zenflow.app.data.local.entity.RoutineStepEntity
 import com.zenflow.app.data.local.entity.StudyResourceEntity
 import com.zenflow.app.data.local.entity.StudySessionEntity
 import com.zenflow.app.data.local.entity.StudyTopicEntity
@@ -35,56 +33,14 @@ interface RoutineDao {
     @Query("DELETE FROM routines")
     suspend fun deleteAllRoutines()
 
-    @Query("DELETE FROM routine_steps WHERE period = :period")
-    suspend fun deleteStepsForPeriod(period: String)
+    @Query("UPDATE habits SET routineId = NULL WHERE routineId = :routineId")
+    suspend fun unlinkHabits(routineId: String)
 
     @Transaction
-    suspend fun deleteRoutineWithSteps(id: String) {
-        deleteStepsForPeriod(id)
+    suspend fun deleteRoutineAndUnlinkHabits(id: String) {
+        unlinkHabits(id)
         deleteRoutineById(id)
     }
-
-    @Query("SELECT * FROM routine_steps ORDER BY sortOrder ASC, rowid ASC")
-    fun observeAllSteps(): Flow<List<RoutineStepEntity>>
-
-    @Query("SELECT * FROM routine_completions")
-    fun observeAllCompletions(): Flow<List<RoutineCompletionEntity>>
-
-    @Query("SELECT * FROM routine_steps")
-    suspend fun getAllStepsOnce(): List<RoutineStepEntity>
-
-    @Query("SELECT * FROM routine_completions")
-    suspend fun getAllCompletionsOnce(): List<RoutineCompletionEntity>
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertStep(step: RoutineStepEntity)
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertSteps(steps: List<RoutineStepEntity>)
-
-    @Query("DELETE FROM routine_steps WHERE id = :id")
-    suspend fun deleteStepById(id: String)
-
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertCompletion(completion: RoutineCompletionEntity)
-
-    @Query("DELETE FROM routine_completions WHERE stepId = :stepId AND dateIso = :dateIso")
-    suspend fun deleteCompletion(stepId: String, dateIso: String)
-
-    @Query("SELECT COUNT(*) FROM routine_completions WHERE stepId = :stepId AND dateIso = :dateIso")
-    suspend fun isCompleted(stepId: String, dateIso: String): Int
-
-    @Transaction
-    suspend fun toggleCompletion(stepId: String, dateIso: String) {
-        if (isCompleted(stepId, dateIso) > 0) {
-            deleteCompletion(stepId, dateIso)
-        } else {
-            insertCompletion(RoutineCompletionEntity(stepId, dateIso))
-        }
-    }
-
-    @Query("DELETE FROM routine_steps")
-    suspend fun deleteAllSteps()
 }
 
 @Dao

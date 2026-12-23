@@ -44,9 +44,41 @@ object DatabaseModule {
             .openHelperFactory(factory)
             // Deliberately no destructive fallback: an unknown version must fail visibly
             // rather than silently deleting the user's encrypted journal data.
-            .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+            .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
             .addCallback(DEFAULT_ROUTINES_CALLBACK)
             .build()
+    }
+
+    private val MIGRATION_10_11 = object : Migration(10, 11) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE habits ADD COLUMN routineId TEXT")
+            db.execSQL("ALTER TABLE habits ADD COLUMN sortOrder INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("CREATE INDEX index_habits_routineId ON habits(routineId)")
+            db.execSQL(
+                """
+                INSERT OR IGNORE INTO habits (id, name, icon, colorHex, createdAt, isArchived, schedule, routineTags, reminderTime, routineId, sortOrder)
+                SELECT id, title, icon, '#7CA378', date('now'), 0, 'daily', '', NULL, period, sortOrder FROM routine_steps
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                INSERT OR IGNORE INTO habit_completions (habitId, dateIso)
+                SELECT stepId, dateIso FROM routine_completions
+                WHERE stepId IN (SELECT id FROM habits)
+                """.trimIndent()
+            )
+            db.execSQL("DROP TABLE IF EXISTS routine_completions")
+            db.execSQL("DROP TABLE IF EXISTS routine_steps")
+        }
+    }
+
+    private val MIGRATION_9_10 = object : Migration(9, 10) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE daily_goals ADD COLUMN note TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE daily_goals ADD COLUMN deadlineIso TEXT")
+            db.execSQL("ALTER TABLE major_todos ADD COLUMN note TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE major_todos ADD COLUMN schedule TEXT NOT NULL DEFAULT 'once'")
+        }
     }
 
     private val DEFAULT_ROUTINES_CALLBACK = object : androidx.room.RoomDatabase.Callback() {

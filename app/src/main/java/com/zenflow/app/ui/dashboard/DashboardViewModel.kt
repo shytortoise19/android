@@ -102,11 +102,11 @@ class DashboardViewModel @Inject constructor(
         viewModelScope.launch { todos.upsertTodo(todo.copy(completed = !todo.completed)) }
     }
 
-    fun writeGoal(day: String, old: DailyGoalEntity?, text: String) {
+    fun writeGoal(day: String, old: DailyGoalEntity?, text: String, priority: String = "medium") {
         if (text.isBlank()) return
         viewModelScope.launch {
-            goals.upsertGoal(old?.copy(text = text.trim()) ?: DailyGoalEntity(
-                "goal_${UUID.randomUUID()}", day, text.trim(), "medium", false))
+            goals.upsertGoal(old?.copy(text = text.trim(), priority = priority) ?: DailyGoalEntity(
+                "goal_${UUID.randomUUID()}", day, text.trim(), priority, false))
         }
     }
 

@@ -36,7 +36,7 @@ import com.zenflow.app.core.util.DateUtils
 import com.zenflow.app.core.util.nextDue
 import com.zenflow.app.core.util.tags
 import com.zenflow.app.data.local.entity.HabitEntity
-import com.zenflow.app.data.local.entity.RoutineStepEntity
+import com.zenflow.app.data.local.entity.RoutineEntity
 import com.zenflow.app.ui.routines.CardOverflowMenu
 import com.zenflow.app.ui.routines.RoutineCard
 import com.zenflow.app.ui.routines.RoutineEditorSheet
@@ -49,7 +49,6 @@ import java.time.format.TextStyle
 import java.util.Locale
 import java.util.UUID
 
-private val HABIT_EMOJIS = listOf("🌿", "💧", "🏃", "📚", "🧘", "😴", "🥗", "✍️", "🎯", "☀️")
 private val HABIT_COLORS = listOf("#7CA378", "#C0785C", "#D4A843", "#1B4D42", "#C47070", "#7C9EB2")
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -64,7 +63,7 @@ fun HabitsScreen(
 
     var editor by rememberSaveable { mutableStateOf<String?>(null) }
     var routineEditorId by rememberSaveable { mutableStateOf<String?>(null) }
-    var stepEditorTarget by remember { mutableStateOf<Pair<String, RoutineStepEntity?>?>(null) }
+    var stepEditorTarget by remember { mutableStateOf<Pair<String, HabitEntity?>?>(null) }
     val expandedRoutines = remember { mutableStateMapOf<String, Boolean>() }
 
     var all by rememberSaveable { mutableStateOf(false) }
@@ -74,8 +73,11 @@ fun HabitsScreen(
     val selected = tag?.takeIf { it in tags }
     val today = LocalDate.parse(state.todayIso)
 
+    // Routine-grouped habits appear inside their RoutineCard unless "All habits" is active.
     val filteredHabits = state.habits.filter { item ->
-        (all || item in state.scheduled) &&
+        val showRoutineMember = all || item.entity.routineId == null
+        showRoutineMember &&
+            (all || item in state.scheduled) &&
             (selected == null || item.entity.tags().any { it.equals(selected, true) }) &&
             (!remaining || (item in state.scheduled && !item.completedToday))
     }
@@ -338,8 +340,8 @@ fun HabitsScreen(
                                     )
                                     Spacer(Modifier.width(4.dp))
                                 }
-                                Text(habit.icon, fontSize = 20.sp)
-                                Spacer(Modifier.width(8.dp))
+                                HabitStickerBadge(habit.icon, size = 36.dp)
+                                Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(
                                         habit.name,
@@ -388,7 +390,12 @@ fun HabitsScreen(
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                 containerColor = ZenSurface
             ) {
-                HabitEditor(original, tags, onCancel = { editor = null }) { habit ->
+                HabitEditor(
+                    original = original,
+                    knownTags = tags,
+                    routines = routinesState.routines.map { it.entity },
+                    onCancel = { editor = null }
+                ) { habit ->
                     viewModel.saveHabit(habit, original != null)
                     editor = null
                     tag = null
@@ -445,12 +452,15 @@ fun HabitsScreen(
 private fun HabitEditor(
     original: HabitEntity?,
     knownTags: List<String>,
+    routines: List<RoutineEntity>,
     onCancel: () -> Unit,
     save: (HabitEntity) -> Unit
 ) {
     val today = LocalDate.now()
     var name by rememberSaveable { mutableStateOf(original?.name.orEmpty()) }
-    var icon by rememberSaveable { mutableStateOf(original?.icon ?: HABIT_EMOJIS.first()) }
+    var icon by rememberSaveable {
+        mutableStateOf(habitStickerFor(original?.icon ?: HABIT_STICKERS.first().key).key)
+    }
     var color by rememberSaveable { mutableStateOf(original?.colorHex ?: HABIT_COLORS.first()) }
     var mode by rememberSaveable { mutableStateOf(original?.schedule?.substringBefore(':') ?: "daily") }
     var weekdays by rememberSaveable {
@@ -461,6 +471,7 @@ private fun HabitEditor(
         mutableStateOf(original?.schedule?.takeIf { it.startsWith("monthly:") }?.substringAfter(':')
             ?: today.dayOfMonth.toString())
     }
+    var routineId by rememberSaveable { mutableStateOf(original?.routineId.orEmpty()) }
     var tags by rememberSaveable { mutableStateOf(original?.routineTags.orEmpty()) }
     var newTag by rememberSaveable { mutableStateOf("") }
     val chosen = tags.split('|').filter { it.isNotBlank() }
@@ -508,6 +519,25 @@ private fun HabitEditor(
             Text("Shorter months use their last day.", color = ZenTextMuted)
         }
         HorizontalDivider()
+        if (routines.isNotEmpty()) {
+            Text("Routine", style = MaterialTheme.typography.titleMedium)
+            FlowRow(horizontalArrangement = gaps) {
+                FilterChip(
+                    selected = routineId.isEmpty(),
+                    onClick = { routineId = "" },
+                    label = { Text("None") },
+                    shape = RoundedCornerShape(50)
+                )
+                routines.forEach { routine ->
+                    FilterChip(
+                        selected = routineId == routine.id,
+                        onClick = { routineId = routine.id },
+                        label = { Text("${routine.icon} ${routine.name}") },
+                        shape = RoundedCornerShape(50)
+                    )
+                }
+            }
+        }
         Text("Routine tags", style = MaterialTheme.typography.titleMedium)
         FlowRow(horizontalArrangement = gaps) {
             suggestions.forEach { label ->
@@ -538,21 +568,27 @@ private fun HabitEditor(
             Text(if (permitted) "On scheduled days only. Android may delay alerts."
                 else "Enable notifications for ZenFlow in Android settings to receive reminders.", color = ZenTextMuted)
         }
-        var expanded by rememberSaveable { mutableStateOf(false) }
-        TextButton(onClick = { expanded = !expanded }) { Text("$icon  Change icon and color") }
-        if (expanded) {
-            FlowRow(horizontalArrangement = gaps) {
-                HABIT_EMOJIS.forEach { symbol ->
-                    FilterChip(icon == symbol, { icon = symbol }, { Text(symbol) })
-                }
+        Text("Sticker & color", style = MaterialTheme.typography.titleMedium)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            HABIT_STICKERS.forEach { sticker ->
+                HabitStickerBadge(
+                    iconValue = sticker.key,
+                    size = 42.dp,
+                    selected = icon == sticker.key,
+                    onClick = { icon = sticker.key }
+                )
             }
-            FlowRow(horizontalArrangement = gaps) {
-                HABIT_COLORS.forEachIndexed { i, hex ->
-                    FilterChip(color == hex, { color = hex }, {
-                        Box(Modifier.size(18.dp).background(parseHexColor(hex), CircleShape))
-                        Text(listOf("Sage", "Clay", "Gold", "Pine", "Rose", "Blue")[i])
-                    })
-                }
+        }
+        FlowRow(horizontalArrangement = gaps) {
+            HABIT_COLORS.forEachIndexed { i, hex ->
+                FilterChip(color == hex, { color = hex }, {
+                    Box(Modifier.size(16.dp).background(parseHexColor(hex), CircleShape))
+                    Spacer(Modifier.width(4.dp))
+                    Text(listOf("Sage", "Clay", "Gold", "Pine", "Rose", "Blue")[i])
+                })
             }
         }
         Button(modifier = Modifier.fillMaxWidth(), enabled = valid, onClick = {
@@ -563,7 +599,8 @@ private fun HabitEditor(
             }
             val base = original ?: HabitEntity("habit_${UUID.randomUUID()}", name, icon, color, today.toString())
             save(base.copy(name = name.trim(), icon = icon, colorHex = color, schedule = schedule,
-                routineTags = withDraft.joinToString("|"), reminderTime = if (reminder) time else null))
+                routineTags = withDraft.joinToString("|"), reminderTime = if (reminder) time else null,
+                routineId = routineId.takeIf { it.isNotBlank() }))
         }) { Text(if (original == null) "Create habit" else "Save changes") }
         TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
     }

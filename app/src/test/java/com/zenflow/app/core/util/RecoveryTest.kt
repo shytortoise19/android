@@ -105,6 +105,48 @@ class RecoveryTest {
         assertTrue(com.zenflow.app.ui.routines.isRoutineDueAt("07:30", 21 * 60))
     }
 
+    @Test fun taskPriorityAndScheduleHelpers() {
+        assertTrue(priorityRank("high") < priorityRank("medium"))
+        assertTrue(priorityRank("medium") < priorityRank("low"))
+        assertTrue(validTaskSchedule("once"))
+        assertTrue(validTaskSchedule("daily"))
+        assertTrue(validTaskSchedule("weekly:1,3,5"))
+        assertTrue(validTaskSchedule("monthly:31"))
+        assertFalse(validTaskSchedule("weekly:0,8"))
+        assertFalse(validTaskSchedule("monthly:32"))
+
+        val wed = java.time.LocalDate.of(2026, 12, 23) // Wednesday = 3
+        assertTrue(taskDueOn("daily", wed))
+        assertTrue(taskDueOn("weekly:1,3", wed))
+        assertFalse(taskDueOn("weekly:1,5", wed))
+        assertTrue(taskDueOn("monthly:23", wed))
+        assertFalse(taskDueOn("once", wed))
+    }
+
+    @Test fun backupV8PreservesNotesDeadlinesAndSchedules() {
+        val json = BackupFormat.json
+        val backup = ZenFlowBackupDto(
+            8,
+            goals = listOf(GoalBackupDto("g1", "2026-12-23", "Submit draft", "high", false, "Include appendix", "2026-12-28")),
+            majorTodos = listOf(MajorTodoBackupDto("t1", "Weekly review", "medium", "", "", false, "2026-12-23", "Check goals", "weekly:1,3"))
+        )
+        assertEquals(backup, BackupFormat.validate(json.encodeToString(backup)))
+        val badSchedule = json.encodeToString(backup.copy(majorTodos = listOf(backup.majorTodos.first().copy(schedule = "yearly:1"))))
+        assertTrue(runCatching { BackupFormat.validate(badSchedule) }.isFailure)
+    }
+
+    @Test fun backupV9LinksHabitsToRoutines() {
+        val json = BackupFormat.json
+        val backup = ZenFlowBackupDto(
+            9,
+            customRoutines = listOf(CustomRoutineBackupDto("morning", "Morning", "☀️", "07:00", 0)),
+            habits = listOf(
+                HabitBackupDto("h1", "Drink water", "sticker:water", "#7CA378", "2026-12-23", false, "daily", "", null, "morning", 0, listOf("2026-12-23"))
+            )
+        )
+        assertEquals(backup, BackupFormat.validate(json.encodeToString(backup)))
+    }
+
     @Test fun recoveredTimeIsBounded() {
         assertEquals(60000L, remainingMillis(3000000, 2940000, 3000))
         assertEquals(0L, remainingMillis(3000000, 3000010, 3000))

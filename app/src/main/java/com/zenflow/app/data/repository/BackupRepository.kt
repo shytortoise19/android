@@ -12,8 +12,7 @@ import com.zenflow.app.data.local.entity.HabitEntity
 import com.zenflow.app.data.local.entity.JournalEntryEntity
 import com.zenflow.app.data.local.entity.MajorTodoEntity
 import com.zenflow.app.data.local.entity.PomodoroSessionEntity
-import com.zenflow.app.data.local.entity.RoutineCompletionEntity
-import com.zenflow.app.data.local.entity.RoutineStepEntity
+import com.zenflow.app.data.local.entity.RoutineEntity
 import com.zenflow.app.data.local.entity.StudyResourceEntity
 import com.zenflow.app.data.local.entity.StudySessionEntity
 import com.zenflow.app.data.local.entity.StudyTopicEntity
@@ -49,10 +48,6 @@ class BackupRepository @Inject constructor(
         val goals = database.goalDao().getAllGoalsOnce()
         val todos = database.majorTodoDao().getAllTodosOnce()
         val routineList = database.routineDao().getAllRoutinesOnce()
-        val routineSteps = database.routineDao().getAllStepsOnce()
-        val routineCompletions = database.routineDao().getAllCompletionsOnce()
-            .groupBy { it.stepId }
-            .mapValues { (_, list) -> list.map { it.dateIso } }
 
         val studyTopics = database.studyDao().getAllTopicsOnce()
         val studySessions = database.studyDao().getAllSessionsOnce()
@@ -62,7 +57,7 @@ class BackupRepository @Inject constructor(
         val pomodoro = database.pomodoroDao().getAllSessionsOnce()
 
         val dto = ZenFlowBackupDto(
-            schemaVersion = 7,
+            schemaVersion = 9,
             water = database.journalDao().allWater().associate { it.dateIso to it.glasses },
             moodCheckIns = database.journalDao().allMoodCheckIns().map {
                 MoodCheckInDto(it.id, it.dateIso, it.mood, it.enteredAtMillis)
@@ -87,6 +82,8 @@ class BackupRepository @Inject constructor(
                     schedule = it.schedule,
                     routineTags = it.routineTags,
                     reminderTime = it.reminderTime,
+                    routineId = it.routineId,
+                    sortOrder = it.sortOrder,
                     completions = habitCompletions[it.id].orEmpty()
                 )
             },
@@ -96,7 +93,9 @@ class BackupRepository @Inject constructor(
                     date = it.dateIso,
                     text = it.text,
                     priority = it.priority,
-                    completed = it.completed
+                    completed = it.completed,
+                    note = it.note,
+                    deadlineIso = it.deadlineIso
                 )
             },
             majorTodos = todos.map {
@@ -107,42 +106,19 @@ class BackupRepository @Inject constructor(
                     dueDate = it.dueDateIso,
                     category = it.category,
                     completed = it.completed,
-                    createdAt = it.createdAtIso
+                    createdAt = it.createdAtIso,
+                    note = it.note,
+                    schedule = it.schedule
                 )
             },
-            routines = RoutinesBackupDto(
-                morning = routineSteps.filter { it.period == "morning" }.map {
-                    RoutineStepBackupDto(
-                        id = it.id,
-                        title = it.title,
-                        icon = it.icon,
-                        completions = routineCompletions[it.id].orEmpty()
-                    )
-                },
-                night = routineSteps.filter { it.period == "night" }.map {
-                    RoutineStepBackupDto(
-                        id = it.id,
-                        title = it.title,
-                        icon = it.icon,
-                        completions = routineCompletions[it.id].orEmpty()
-                    )
-                }
-            ),
+            routines = RoutinesBackupDto(),
             customRoutines = routineList.map { r ->
                 CustomRoutineBackupDto(
                     id = r.id,
                     name = r.name,
                     icon = r.icon,
                     showAtTime = r.showAtTime,
-                    sortOrder = r.sortOrder,
-                    steps = routineSteps.filter { it.period == r.id }.map {
-                        RoutineStepBackupDto(
-                            id = it.id,
-                            title = it.title,
-                            icon = it.icon,
-                            completions = routineCompletions[it.id].orEmpty()
-                        )
-                    }
+                    sortOrder = r.sortOrder
                 )
             },
             studyTopics = studyTopics.map {
@@ -263,7 +239,6 @@ class BackupRepository @Inject constructor(
             database.habitDao().deleteAllHabits()
             database.goalDao().deleteAllGoals()
             database.majorTodoDao().deleteAllTodos()
-            database.routineDao().deleteAllSteps()
             database.routineDao().deleteAllRoutines()
             database.studyDao().deleteAllTopics()
             database.studyDao().clearRecords()
@@ -272,6 +247,31 @@ class BackupRepository @Inject constructor(
             }
             database.journalDao().deleteAllEntries()
             database.pomodoroDao().deleteAllSessions()
+
+            val todayIso = java.time.LocalDate.now().toString()
+            if (dto.schemaVersion >= 7) {
+                dto.customRoutines.forEach { r ->
+                    val safeTime = r.showAtTime?.takeIf { value ->
+                        value.length == 5 && runCatching { java.time.LocalTime.parse(value) }.isSuccess
+                    }
+                    database.routineDao().upsertRoutine(
+                        RoutineEntity(
+                            id = r.id,
+                            name = r.name,
+                            icon = r.icon,
+                            showAtTime = safeTime,
+                            sortOrder = r.sortOrder
+                        )
+                    )
+                }
+            } else {
+                database.routineDao().upsertRoutines(
+                    listOf(
+                        RoutineEntity("morning", "Morning", "☀️", null, 0),
+                        RoutineEntity("night", "Night", "🌙", null, 1)
+                    )
+                )
+            }
 
             dto.habits.forEach { h ->
                 database.habitDao().upsertHabit(
@@ -286,11 +286,56 @@ class BackupRepository @Inject constructor(
                         reminderTime = h.reminderTime?.takeIf { value ->
                             value.length == 5 && runCatching { java.time.LocalTime.parse(value) }.isSuccess
                         },
-                        createdAt = h.createdAt
+                        createdAt = h.createdAt,
+                        routineId = h.routineId,
+                        sortOrder = h.sortOrder
                     )
                 )
                 h.completions.distinct().forEach { dateIso ->
                     database.habitDao().insertCompletion(HabitCompletionEntity(h.id, dateIso))
+                }
+            }
+
+            // Migrate legacy routine steps (v1–v8 backups) directly into unified habits table
+            if (dto.schemaVersion in 7..8) {
+                dto.customRoutines.forEach { r ->
+                    r.steps.forEachIndexed { idx, step ->
+                        database.habitDao().upsertHabit(
+                            HabitEntity(
+                                id = step.id,
+                                name = step.title,
+                                icon = step.icon,
+                                colorHex = "#7CA378",
+                                createdAt = todayIso,
+                                schedule = "daily",
+                                routineId = r.id,
+                                sortOrder = idx
+                            )
+                        )
+                        step.completions.distinct().forEach { dateIso ->
+                            database.habitDao().insertCompletion(HabitCompletionEntity(step.id, dateIso))
+                        }
+                    }
+                }
+            } else if (dto.schemaVersion < 7) {
+                listOf("morning" to dto.routines.morning, "night" to dto.routines.night).forEach { (period, steps) ->
+                    steps.forEachIndexed { idx, step ->
+                        database.habitDao().upsertHabit(
+                            HabitEntity(
+                                id = step.id,
+                                name = step.title,
+                                icon = step.icon,
+                                colorHex = "#7CA378",
+                                createdAt = todayIso,
+                                schedule = "daily",
+                                routineId = period,
+                                sortOrder = idx
+                            )
+                        )
+                        step.completions.distinct().forEach { dateIso ->
+                            database.habitDao().insertCompletion(HabitCompletionEntity(step.id, dateIso))
+                        }
+                    }
                 }
             }
 
@@ -301,7 +346,9 @@ class BackupRepository @Inject constructor(
                         dateIso = g.date,
                         text = g.text,
                         priority = g.priority,
-                        completed = g.completed
+                        completed = g.completed,
+                        note = g.note,
+                        deadlineIso = g.deadlineIso?.takeIf { it.isNotBlank() }
                     )
                 }
             )
@@ -315,77 +362,14 @@ class BackupRepository @Inject constructor(
                         dueDateIso = t.dueDate,
                         category = t.category,
                         completed = t.completed,
-                        createdAtIso = t.createdAt
+                        createdAtIso = t.createdAt,
+                        note = t.note,
+                        schedule = t.schedule.ifBlank { "once" }
                     )
                 )
             }
 
-            if (dto.schemaVersion >= 7) {
-                dto.customRoutines.forEachIndexed { rIdx, r ->
-                    val safeTime = r.showAtTime?.takeIf { value ->
-                        value.length == 5 && runCatching { java.time.LocalTime.parse(value) }.isSuccess
-                    }
-                    database.routineDao().upsertRoutine(
-                        com.zenflow.app.data.local.entity.RoutineEntity(
-                            id = r.id,
-                            name = r.name,
-                            icon = r.icon,
-                            showAtTime = safeTime,
-                            sortOrder = r.sortOrder
-                        )
-                    )
-                    r.steps.forEachIndexed { idx, step ->
-                        database.routineDao().upsertStep(
-                            RoutineStepEntity(
-                                id = step.id,
-                                period = r.id,
-                                title = step.title,
-                                icon = step.icon,
-                                sortOrder = idx
-                            )
-                        )
-                        step.completions.distinct().forEach { dateIso ->
-                            database.routineDao().insertCompletion(RoutineCompletionEntity(step.id, dateIso))
-                        }
-                    }
-                }
-            } else {
-                database.routineDao().upsertRoutines(
-                    listOf(
-                        com.zenflow.app.data.local.entity.RoutineEntity("morning", "Morning", "☀️", null, 0),
-                        com.zenflow.app.data.local.entity.RoutineEntity("night", "Night", "🌙", null, 1)
-                    )
-                )
-                dto.routines.morning.forEachIndexed { idx, step ->
-                    database.routineDao().upsertStep(
-                        RoutineStepEntity(
-                            id = step.id,
-                            period = "morning",
-                            title = step.title,
-                            icon = step.icon,
-                            sortOrder = idx
-                        )
-                    )
-                    step.completions.distinct().forEach { dateIso ->
-                        database.routineDao().insertCompletion(RoutineCompletionEntity(step.id, dateIso))
-                    }
-                }
-
-                dto.routines.night.forEachIndexed { idx, step ->
-                    database.routineDao().upsertStep(
-                        RoutineStepEntity(
-                            id = step.id,
-                            period = "night",
-                            title = step.title,
-                            icon = step.icon,
-                            sortOrder = idx
-                        )
-                    )
-                    step.completions.distinct().forEach { dateIso ->
-                        database.routineDao().insertCompletion(RoutineCompletionEntity(step.id, dateIso))
-                    }
-                }
-            }
+            // Goals & todos imported below (routines & legacy steps already migrated into habits)
 
             dto.studyTopics.forEach { s ->
                 database.studyDao().upsertTopic(

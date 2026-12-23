@@ -27,15 +27,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zenflow.app.data.local.entity.HabitEntity
 import com.zenflow.app.data.local.entity.RoutineEntity
-import com.zenflow.app.data.local.entity.RoutineStepEntity
+import com.zenflow.app.ui.habits.HABIT_STICKERS
+import com.zenflow.app.ui.habits.HabitStickerBadge
+import com.zenflow.app.ui.habits.habitStickerFor
 import com.zenflow.app.ui.theme.*
 
 val ROUTINE_ICONS = listOf("☀️", "🌙", "🌿", "💧", "🧘", "🏃", "📚", "🍵", "📵", "✨")
@@ -127,7 +129,7 @@ fun RoutineCard(
     onToggleExpand: () -> Unit,
     onToggleStep: (String) -> Unit,
     onAddStep: () -> Unit,
-    onEditStep: (RoutineStepEntity) -> Unit,
+    onEditStep: (HabitEntity) -> Unit,
     onDeleteStep: (String) -> Unit,
     onLoadStarter: () -> Unit,
     onEditRoutine: () -> Unit,
@@ -165,9 +167,9 @@ fun RoutineCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     val countLabel = when {
-                        routine.steps.isEmpty() -> "No steps yet"
+                        routine.steps.isEmpty() -> "No habits yet"
                         routine.isComplete -> "${routine.completedCount}/${routine.steps.size} done"
-                        else -> "${routine.completedCount}/${routine.steps.size} steps"
+                        else -> "${routine.completedCount}/${routine.steps.size} habits"
                     }
                     Text(
                         countLabel,
@@ -211,8 +213,8 @@ fun RoutineCard(
             CardOverflowMenu(
                 itemLabel = entity.name,
                 deleteTitle = "Delete ${entity.name} routine?",
-                deleteMessage = "This removes the routine and all of its steps.",
-                extraActionLabel = "Add step",
+                deleteMessage = "Its habits will be kept and ungrouped from this routine.",
+                extraActionLabel = "Add habit",
                 onExtraAction = onAddStep,
                 onEdit = onEditRoutine,
                 onDelete = onDeleteRoutine
@@ -246,21 +248,21 @@ fun RoutineCard(
                 HorizontalDivider(color = ZenSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
                 if (routine.steps.isEmpty()) {
                     Text(
-                        "Tap Add step to build this routine.",
+                        "Add habits to this routine or assign existing ones from their editor.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = ZenTextMuted,
                         modifier = Modifier.padding(vertical = 4.dp)
                     )
                 } else {
                     routine.steps.forEach { stepUi ->
-                        val step = stepUi.step
+                        val habit = stepUi.habit
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .toggleable(stepUi.completedToday, role = Role.Checkbox) {
-                                    onToggleStep(step.id)
+                                    onToggleStep(habit.id)
                                 }
                                 .padding(start = 2.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -270,20 +272,28 @@ fun RoutineCard(
                                 onCheckedChange = null,
                                 colors = CheckboxDefaults.colors(checkedColor = ZenForest)
                             )
-                            Spacer(Modifier.width(6.dp))
-                            Text(step.icon, fontSize = 18.sp)
+                            Spacer(Modifier.width(4.dp))
+                            HabitStickerBadge(habit.icon, size = 26.dp)
                             Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = step.title,
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodyMedium,
-                                textDecoration = if (stepUi.completedToday) TextDecoration.LineThrough else TextDecoration.None,
-                                color = if (stepUi.completedToday) ZenTextMuted else ZenTextPrimary
-                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = habit.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    textDecoration = if (stepUi.completedToday) TextDecoration.LineThrough else TextDecoration.None,
+                                    color = if (stepUi.completedToday) ZenTextMuted else ZenTextPrimary
+                                )
+                                if (stepUi.currentStreak > 0) {
+                                    Text(
+                                        "${stepUi.currentStreak}d streak",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ZenForest
+                                    )
+                                }
+                            }
                             CardOverflowMenu(
-                                itemLabel = step.title,
-                                onEdit = { onEditStep(step) },
-                                onDelete = { onDeleteStep(step.id) }
+                                itemLabel = habit.name,
+                                onEdit = { onEditStep(habit) },
+                                onDelete = { onDeleteStep(habit.id) }
                             )
                         }
                     }
@@ -305,11 +315,11 @@ fun RoutineCard(
                     ) {
                         Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Add step")
+                        Text("Add habit")
                     }
                     if (routine.steps.isEmpty() && (entity.id == "morning" || entity.id == "night")) {
                         TextButton(onClick = onLoadStarter) {
-                            Text("Starter steps")
+                            Text("Starter habits")
                         }
                     }
                 }
@@ -403,12 +413,14 @@ fun RoutineEditorSheet(
 @Composable
 fun RoutineStepEditorSheet(
     routineName: String,
-    original: RoutineStepEntity?,
+    original: HabitEntity?,
     onCancel: () -> Unit,
     onSave: (title: String, icon: String) -> Unit
 ) {
-    var title by rememberSaveable { mutableStateOf(original?.title.orEmpty()) }
-    var icon by rememberSaveable { mutableStateOf(original?.icon ?: "💧") }
+    var title by rememberSaveable { mutableStateOf(original?.name.orEmpty()) }
+    var icon by rememberSaveable {
+        mutableStateOf(habitStickerFor(original?.icon ?: HABIT_STICKERS.first().key).key)
+    }
 
     Column(
         modifier = Modifier
@@ -419,33 +431,29 @@ fun RoutineStepEditorSheet(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            if (original == null) "New step · $routineName" else "Edit step",
+            if (original == null) "Add habit · $routineName" else "Edit habit",
             style = MaterialTheme.typography.headlineMedium
         )
         OutlinedTextField(
             value = title,
-            onValueChange = { title = it.take(80) },
+            onValueChange = { title = it.take(60) },
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("Step title") },
+            label = { Text("Habit name") },
             placeholder = { Text("Drink a glass of water") },
             singleLine = true
         )
-        Text("Icon", style = MaterialTheme.typography.titleMedium)
+        Text("Sticker", style = MaterialTheme.typography.titleMedium)
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            ROUTINE_ICONS.forEach { symbol ->
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .background(if (icon == symbol) ZenTerracotta.copy(alpha = 0.22f) else ZenSurfaceVariant)
-                        .clickable { icon = symbol }
-                ) {
-                    Text(symbol, fontSize = 20.sp)
-                }
+            HABIT_STICKERS.forEach { sticker ->
+                HabitStickerBadge(
+                    iconValue = sticker.key,
+                    size = 42.dp,
+                    selected = icon == sticker.key,
+                    onClick = { icon = sticker.key }
+                )
             }
         }
         Button(
@@ -455,7 +463,7 @@ fun RoutineStepEditorSheet(
             colors = ButtonDefaults.buttonColors(containerColor = ZenForest),
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
         ) {
-            Text(if (original == null) "Add step" else "Save changes")
+            Text(if (original == null) "Add to $routineName" else "Save changes")
         }
         TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
             Text("Cancel")

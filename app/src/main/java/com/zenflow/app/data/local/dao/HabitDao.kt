@@ -33,6 +33,9 @@ interface HabitDao {
     @Query("DELETE FROM habits WHERE id = :id")
     suspend fun deleteHabitById(id: String)
 
+    @Query("UPDATE habits SET routineId = NULL WHERE routineId = :routineId")
+    suspend fun unlinkRoutine(routineId: String)
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertCompletion(completion: HabitCompletionEntity)
 

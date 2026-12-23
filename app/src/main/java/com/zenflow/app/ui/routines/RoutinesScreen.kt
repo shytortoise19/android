@@ -16,7 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.zenflow.app.data.local.entity.RoutineStepEntity
+import com.zenflow.app.data.local.entity.HabitEntity
 import com.zenflow.app.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -25,7 +25,7 @@ fun RoutinesScreen(viewModel: RoutinesViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val expandedIds = remember { mutableStateMapOf<String, Boolean>() }
     var routineEditorId by rememberSaveable { mutableStateOf<String?>(null) }
-    var stepEditorTarget by remember { mutableStateOf<Pair<String, RoutineStepEntity?>?>(null) }
+    var stepEditorTarget by remember { mutableStateOf<Pair<String, HabitEntity?>?>(null) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),

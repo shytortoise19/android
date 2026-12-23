@@ -30,6 +30,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zenflow.app.core.util.DateUtils
 import com.zenflow.app.core.util.dueOn
+import com.zenflow.app.core.util.priorityRank
+import com.zenflow.app.core.util.taskDueOn
+import com.zenflow.app.ui.habits.HabitStickerBadge
 import com.zenflow.app.ui.habits.HabitsViewModel
 import com.zenflow.app.ui.pomodoro.FocusEngine
 import com.zenflow.app.ui.pomodoro.PomodoroPhase
@@ -65,9 +68,30 @@ fun DashboardScreen(
     val today = day == page.date
     LaunchedEffect(today) { if (today) selected = null }
     val future = day > page.date
-    val due = schedule.habits.filter { it.entity.createdAt.take(10) <= day && it.entity.dueOn(date) }
+    val activeRoutines = if (today) {
+        routinesState.routines.filter { it.isDueOnHome(routinesState.nowMinutesOfDay) }
+    } else emptyList()
+    val activeRoutineIds = activeRoutines.map { it.entity.id }.toSet()
+    val allDue = schedule.habits.filter { it.entity.createdAt.take(10) <= day && it.entity.dueOn(date) }
+    val due = allDue.filter { it.entity.routineId == null || it.entity.routineId !in activeRoutineIds }
     val tasks = page.goals.filter { it.dateIso == day }
-    val major = todos.filter { it.dueDateIso == day || (today && it.dueDateIso.isBlank()) }
+    val major = todos.filter {
+        it.dueDateIso == day ||
+            (today && it.dueDateIso.isBlank()) ||
+            taskDueOn(it.schedule, date)
+    }
+    val homeTodos = buildList {
+        tasks.forEach { g ->
+            add(HomeTodoRow(g.id, g.text, g.priority, g.completed) { vm.tick(g) })
+        }
+        major.forEach { t ->
+            add(HomeTodoRow(t.id, t.text, t.priority, t.completed) { vm.tick(t) })
+        }
+    }.sortedWith(
+        compareBy<HomeTodoRow> { it.done }
+            .thenBy { priorityRank(it.priority) }
+            .thenBy { it.title.lowercase() }
+    )
     val glasses = water.firstOrNull { it.dateIso == day }?.glasses ?: 0
     val dayMoods = moodLogs.filter { it.dateIso == day }.sortedByDescending { it.enteredAtMillis }
     val latestMood = dayMoods.firstOrNull()
@@ -109,27 +133,88 @@ fun DashboardScreen(
         }
         FocusButton(timer, focus)
         PairRow({
-            Paper("Habits", Icons.Default.Eco, ZenSurface, openHabits) {
-                if (due.isEmpty()) TextButton(openHabits) { Text(if (today) "Add habit" else "View habits") }
-                due.take(3).forEach { item ->
-                    val id = item.entity.id
-                    CheckLine(item.entity.name, checked.any { it.habitId == id && it.dateIso == day }, !future) {
-                        habits.toggleHabit(id, day)
+            val doneHabits = due.count { item -> checked.any { it.habitId == item.entity.id && it.dateIso == day } }
+            Paper(
+                title = "Habits",
+                icon = Icons.Default.Eco,
+                tint = ZenSurface,
+                action = openHabits,
+                trailing = if (due.isNotEmpty()) {
+                    {
+                        Text(
+                            "$doneHabits/${due.size}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ZenTextMuted
+                        )
+                    }
+                } else null
+            ) {
+                if (due.isEmpty()) {
+                    TextButton(openHabits, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)) {
+                        Text(if (today) "Add habit" else "View habits")
+                    }
+                } else {
+                    val listMod = if (due.size > 4) {
+                        Modifier.fillMaxWidth().height(148.dp).verticalScroll(rememberScrollState())
+                    } else Modifier.fillMaxWidth()
+                    Column(listMod, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        due.forEach { item ->
+                            val id = item.entity.id
+                            val isDone = checked.any { it.habitId == id && it.dateIso == day }
+                            CompactCheckLine(
+                                title = item.entity.name,
+                                done = isDone,
+                                enabled = !future,
+                                leading = { HabitStickerBadge(item.entity.icon, size = 20.dp) },
+                                toggle = { habits.toggleHabit(id, day) }
+                            )
+                        }
                     }
                 }
-                if (due.size > 3) TextButton(openHabits) { Text("All habits") }
             }
         }, {
-            Paper("To do", Icons.Default.Checklist, ZenSurface, planner) {
-                tasks.take(3).forEach { task -> CheckLine(task.text, task.completed) { vm.tick(task) } }
-                major.take((3 - tasks.size).coerceAtLeast(0)).forEach { task ->
-                    CheckLine(task.text, task.completed) { vm.tick(task) }
+            val doneTodos = homeTodos.count { it.done }
+            Paper(
+                title = "To do",
+                icon = Icons.Default.Checklist,
+                tint = ZenSurface,
+                action = planner,
+                trailing = if (homeTodos.isNotEmpty()) {
+                    {
+                        Text(
+                            "$doneTodos/${homeTodos.size}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ZenTextMuted
+                        )
+                    }
+                } else null
+            ) {
+                if (homeTodos.isNotEmpty()) {
+                    val listMod = if (homeTodos.size > 4) {
+                        Modifier.fillMaxWidth().height(126.dp).verticalScroll(rememberScrollState())
+                    } else Modifier.fillMaxWidth()
+                    Column(listMod, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        homeTodos.forEach { row ->
+                            CompactCheckLine(
+                                title = row.title,
+                                done = row.done,
+                                enabled = true,
+                                priority = row.priority,
+                                toggle = row.toggle
+                            )
+                        }
+                    }
                 }
-                TextButton({ add = true }) { Text("+ Add task") }
+                TextButton(
+                    onClick = { add = true },
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                    modifier = Modifier.heightIn(min = 32.dp)
+                ) {
+                    Text("+ Add task", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold))
+                }
             }
         })
         if (today) {
-            val activeRoutines = routinesState.routines.filter { it.isDueOnHome(routinesState.nowMinutesOfDay) }
             activeRoutines.forEach { routine ->
                 HomeRoutineCard(
                     routine = routine,
@@ -367,10 +452,32 @@ fun DashboardScreen(
     )
     if (add) {
         var title by rememberSaveable(day) { mutableStateOf("") }
-        AlertDialog(onDismissRequest = { add = false }, title = { Text("New task · $day") },
-            text = { OutlinedTextField(title, { title = it.take(120) }, singleLine = true, label = { Text("Task") }) },
-            confirmButton = { TextButton({ vm.writeGoal(day, null, title); add = false }, enabled = title.isNotBlank()) { Text("Save") } },
-            dismissButton = { TextButton({ add = false }) { Text("Cancel") } })
+        var priority by rememberSaveable(day) { mutableStateOf("medium") }
+        AlertDialog(
+            onDismissRequest = { add = false },
+            title = { Text("New task · $day") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(title, { title = it.take(120) }, singleLine = true, label = { Text("Task") })
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("high", "medium", "low").forEach { option ->
+                            FilterChip(
+                                selected = priority == option,
+                                onClick = { priority = option },
+                                label = { Text(option.replaceFirstChar { it.uppercase() }) }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { vm.writeGoal(day, null, title, priority); add = false },
+                    enabled = title.isNotBlank()
+                ) { Text("Save") }
+            },
+            dismissButton = { TextButton({ add = false }) { Text("Cancel") } }
+        )
     }
     detail?.let { text ->
         AlertDialog(onDismissRequest = { detail = null }, text = { Text(text) },
@@ -440,12 +547,15 @@ private fun HomeRoutineCard(
                     Text("Add steps in Habits")
                 }
             } else {
-                routine.steps.forEach { stepUi ->
-                    CheckLine(
-                        title = "${stepUi.step.icon}  ${stepUi.step.title}",
-                        done = stepUi.completedToday,
-                        enabled = true
-                    ) { onToggleStep(stepUi.step.id) }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    routine.steps.forEach { stepUi ->
+                        CompactCheckLine(
+                            title = stepUi.habit.name,
+                            done = stepUi.completedToday,
+                            enabled = true,
+                            leading = { HabitStickerBadge(stepUi.habit.icon, size = 20.dp) }
+                        ) { onToggleStep(stepUi.habit.id) }
+                    }
                 }
             }
         }
@@ -539,6 +649,89 @@ private fun Paper(
 @Composable
 private fun Excerpt(text: String, lines: Int = 4) {
     Text(text, style = MaterialTheme.typography.bodyMedium, maxLines = lines, overflow = TextOverflow.Ellipsis)
+}
+
+private data class HomeTodoRow(
+    val id: String,
+    val title: String,
+    val priority: String,
+    val done: Boolean,
+    val toggle: () -> Unit
+)
+
+@Composable
+private fun CompactCheckLine(
+    title: String,
+    done: Boolean,
+    enabled: Boolean = true,
+    priority: String? = null,
+    leading: (@Composable () -> Unit)? = null,
+    toggle: () -> Unit
+) {
+    val pColor = priority?.let { priorityColor(it) }
+    val rowBg = when {
+        done -> Color.Transparent
+        priority == "high" -> ZenRose.copy(alpha = 0.12f)
+        priority == "medium" -> PastelHoney.copy(alpha = 0.5f)
+        else -> Color.Transparent
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(rowBg)
+            .clickable(enabled = enabled, onClick = toggle)
+            .heightIn(min = 32.dp)
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (pColor != null && !done) {
+            Box(
+                Modifier
+                    .width(3.dp)
+                    .height(16.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(pColor)
+            )
+            Spacer(Modifier.width(5.dp))
+        }
+        Box(
+            modifier = Modifier
+                .size(16.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(if (done) ZenForest else Color.Transparent)
+                .border(
+                    width = 1.4.dp,
+                    color = when {
+                        done -> ZenForest
+                        pColor != null -> pColor
+                        else -> ZenTextMuted.copy(alpha = 0.7f)
+                    },
+                    shape = RoundedCornerShape(4.dp)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            if (done) {
+                Icon(Icons.Default.Check, null, Modifier.size(12.dp), tint = Color.White)
+            }
+        }
+        if (leading != null) {
+            Spacer(Modifier.width(5.dp))
+            leading()
+        }
+        Spacer(Modifier.width(6.dp))
+        Text(
+            title,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontWeight = if (!done && priority == "high") FontWeight.SemiBold else FontWeight.Normal,
+                color = if (done) ZenTextMuted else ZenTextPrimary
+            ),
+            textDecoration = if (done) TextDecoration.LineThrough else TextDecoration.None
+        )
+    }
 }
 
 @Composable

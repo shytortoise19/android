@@ -18,8 +18,6 @@ import com.zenflow.app.data.local.entity.JournalEntryEntity
 import com.zenflow.app.data.local.entity.MajorTodoEntity
 import com.zenflow.app.data.local.entity.PomodoroSessionEntity
 import com.zenflow.app.data.local.entity.ReminderEntity
-import com.zenflow.app.data.local.entity.RoutineCompletionEntity
-import com.zenflow.app.data.local.entity.RoutineStepEntity
 import com.zenflow.app.data.local.entity.StudyResourceEntity
 import com.zenflow.app.data.local.entity.StudySessionEntity
 import com.zenflow.app.data.local.entity.StudyTopicEntity
@@ -33,8 +31,6 @@ import com.zenflow.app.data.local.entity.TopicNoteEntity
         DailyGoalEntity::class,
         MajorTodoEntity::class,
         com.zenflow.app.data.local.entity.RoutineEntity::class,
-        RoutineStepEntity::class,
-        RoutineCompletionEntity::class,
         StudyTopicEntity::class,
         com.zenflow.app.data.local.entity.StudyRecord::class,
         StudySessionEntity::class,
@@ -47,7 +43,7 @@ import com.zenflow.app.data.local.entity.TopicNoteEntity
         TimeBlockEntity::class,
         ReminderEntity::class
     ],
-    version = 9,
+    version = 11,
     exportSchema = true
 )
 abstract class ZenFlowDatabase : RoomDatabase() {

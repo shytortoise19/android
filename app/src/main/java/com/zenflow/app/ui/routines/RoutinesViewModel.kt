@@ -3,10 +3,14 @@ package com.zenflow.app.ui.routines
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.zenflow.app.core.util.DateUtils
+import com.zenflow.app.core.util.dueOn
 import com.zenflow.app.core.util.localMinutes
+import com.zenflow.app.core.util.streaks
+import com.zenflow.app.data.local.dao.HabitDao
 import com.zenflow.app.data.local.dao.RoutineDao
+import com.zenflow.app.data.local.entity.HabitEntity
 import com.zenflow.app.data.local.entity.RoutineEntity
-import com.zenflow.app.data.local.entity.RoutineStepEntity
+import com.zenflow.app.worker.HabitAlerts
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -19,9 +23,13 @@ import java.util.UUID
 import javax.inject.Inject
 import kotlin.math.roundToInt
 
+/**
+ * A routine step IS a [HabitEntity] linked via [HabitEntity.routineId].
+ */
 data class RoutineStepUi(
-    val step: RoutineStepEntity,
-    val completedToday: Boolean
+    val habit: HabitEntity,
+    val completedToday: Boolean,
+    val currentStreak: Int = 0
 )
 
 data class RoutineUi(
@@ -51,30 +59,41 @@ data class RoutinesUiState(
 
 @HiltViewModel
 class RoutinesViewModel @Inject constructor(
-    private val routineDao: RoutineDao
+    private val routineDao: RoutineDao,
+    private val habitDao: HabitDao,
+    private val alerts: HabitAlerts
 ) : ViewModel() {
 
     val uiState: StateFlow<RoutinesUiState> = combine(
         routineDao.observeRoutines(),
-        routineDao.observeAllSteps(),
-        routineDao.observeAllCompletions(),
+        habitDao.observeActiveHabits(),
+        habitDao.observeAllCompletions(),
         localMinutes
-    ) { routines, steps, completions, now ->
-        val today = now.toLocalDate().toString()
+    ) { routines, habits, completions, now ->
+        val todayDate = now.toLocalDate()
+        val today = todayDate.toString()
         val nowMinutes = now.hour * 60 + now.minute
-        val doneTodayIds = completions.filter { it.dateIso == today }.map { it.stepId }.toSet()
+        val completionsByHabit = completions.groupBy { it.habitId }
 
         val uiRoutines = routines.map { routine ->
-            val routineSteps = steps
-                .filter { it.period == routine.id }
-                .map { RoutineStepUi(it, it.id in doneTodayIds) }
-            val completed = routineSteps.count { it.completedToday }
-            val pct = if (routineSteps.isNotEmpty()) {
-                ((completed.toFloat() / routineSteps.size) * 100f).roundToInt()
+            val routineHabits = habits
+                .filter { it.routineId == routine.id && (it.createdAt.take(10) <= today || it.dueOn(todayDate)) }
+                .sortedWith(compareBy<HabitEntity> { it.sortOrder }.thenBy { it.createdAt })
+                .map { habit ->
+                    val dates = completionsByHabit[habit.id].orEmpty().map { it.dateIso }.toSet()
+                    RoutineStepUi(
+                        habit = habit,
+                        completedToday = today in dates,
+                        currentStreak = habit.streaks(dates, todayDate).first
+                    )
+                }
+            val completed = routineHabits.count { it.completedToday }
+            val pct = if (routineHabits.isNotEmpty()) {
+                ((completed.toFloat() / routineHabits.size) * 100f).roundToInt()
             } else 0
             RoutineUi(
                 entity = routine,
-                steps = routineSteps,
+                steps = routineHabits,
                 completedCount = completed,
                 percent = pct
             )
@@ -110,37 +129,49 @@ class RoutinesViewModel @Inject constructor(
 
     fun deleteRoutine(routineId: String) {
         viewModelScope.launch {
-            routineDao.deleteRoutineWithSteps(routineId)
+            // Keep habits and their completion history intact — just unlink them from the routine.
+            routineDao.deleteRoutineAndUnlinkHabits(routineId)
         }
     }
 
     fun saveStep(routineId: String, editingId: String?, title: String, icon: String) {
-        val clean = title.trim().take(80)
+        val clean = title.trim().take(60)
         if (clean.isEmpty()) return
         viewModelScope.launch {
-            val allSteps = routineDao.getAllStepsOnce()
-            val existing = editingId?.let { id -> allSteps.firstOrNull { it.id == id } }
-            val entity = existing?.copy(title = clean, icon = icon)
-                ?: RoutineStepEntity(
-                    id = "rt_${routineId}_${UUID.randomUUID()}",
-                    period = routineId,
-                    title = clean,
+            val allHabits = habitDao.getAllHabitsOnce()
+            val existing = editingId?.let { id -> allHabits.firstOrNull { it.id == id } }
+            if (existing != null) {
+                val updated = existing.copy(name = clean, icon = icon, routineId = routineId)
+                habitDao.updateHabit(updated)
+                alerts.cancel(updated.id)
+                alerts.schedule(updated)
+            } else {
+                val created = HabitEntity(
+                    id = "habit_${UUID.randomUUID()}",
+                    name = clean,
                     icon = icon,
-                    sortOrder = allSteps.count { it.period == routineId }
+                    colorHex = "#7CA378",
+                    createdAt = DateUtils.todayIso(),
+                    schedule = "daily",
+                    routineId = routineId,
+                    sortOrder = allHabits.count { it.routineId == routineId }
                 )
-            routineDao.upsertStep(entity)
+                habitDao.upsertHabit(created)
+                alerts.schedule(created)
+            }
         }
     }
 
-    fun toggleStep(stepId: String, dateIso: String = DateUtils.todayIso()) {
+    fun toggleStep(habitId: String, dateIso: String = DateUtils.todayIso()) {
         viewModelScope.launch {
-            routineDao.toggleCompletion(stepId, dateIso)
+            habitDao.toggleCompletion(habitId, dateIso)
         }
     }
 
-    fun deleteStep(stepId: String) {
+    fun deleteStep(habitId: String) {
         viewModelScope.launch {
-            routineDao.deleteStepById(stepId)
+            habitDao.deleteHabitById(habitId)
+            alerts.cancel(habitId)
         }
     }
 
@@ -148,28 +179,34 @@ class RoutinesViewModel @Inject constructor(
         viewModelScope.launch {
             val defaults = if (routineId == "night") {
                 listOf(
-                    "Put away screens 30 mins before bed" to "📵",
-                    "Write 1 gratitude note in journal" to "📔",
-                    "Prepare clothes & plan for tomorrow" to "🌙"
+                    "Put away screens 30 mins before bed" to "sticker:sleep",
+                    "Write 1 gratitude note in journal" to "sticker:write",
+                    "Read a few pages" to "sticker:book"
                 )
             } else {
                 listOf(
-                    "Hydrate with a full glass of water" to "💧",
-                    "5 minutes of mindful breathing" to "🧘",
-                    "Review top 3 priorities for today" to "☀️"
+                    "Hydrate with a full glass of water" to "sticker:water",
+                    "5 minutes of mindful breathing" to "sticker:meditate",
+                    "Review top 3 priorities for today" to "sticker:sun"
                 )
             }
-            val start = routineDao.getAllStepsOnce().count { it.period == routineId }
-            val entities = defaults.mapIndexed { idx, (title, icon) ->
-                RoutineStepEntity(
-                    id = "rt_${routineId}_starter_${idx}_${UUID.randomUUID()}",
-                    period = routineId,
-                    title = title,
-                    icon = icon,
-                    sortOrder = start + idx
+            val all = habitDao.getAllHabitsOnce()
+            val start = all.count { it.routineId == routineId }
+            val today = DateUtils.todayIso()
+            defaults.forEachIndexed { idx, (title, stickerKey) ->
+                habitDao.upsertHabit(
+                    HabitEntity(
+                        id = "habit_${routineId}_starter_${idx}_${UUID.randomUUID()}",
+                        name = title,
+                        icon = stickerKey,
+                        colorHex = "#7CA378",
+                        createdAt = today,
+                        schedule = "daily",
+                        routineId = routineId,
+                        sortOrder = start + idx
+                    )
                 )
             }
-            routineDao.upsertSteps(entities)
         }
     }
 }

@@ -1,247 +1,215 @@
 package com.zenflow.app.ui.planner
 
-import com.zenflow.app.ui.theme.TimeButton
-import com.zenflow.app.core.util.validTimeBlock
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Event
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.zenflow.app.ui.theme.PastelMint
-import com.zenflow.app.ui.theme.PriorityBadge
-import com.zenflow.app.ui.theme.ZenBorder
-import com.zenflow.app.ui.theme.ZenCard
-import com.zenflow.app.ui.theme.ZenDeleteButton
-import com.zenflow.app.ui.theme.ZenForest
-import com.zenflow.app.ui.theme.ZenGold
-import com.zenflow.app.ui.theme.ZenMint
-import com.zenflow.app.ui.theme.ZenOlive
-import com.zenflow.app.ui.theme.ZenRose
-import com.zenflow.app.ui.theme.ZenTerracotta
-import com.zenflow.app.ui.theme.ZenTextMuted
-import com.zenflow.app.ui.theme.parseHexColor
+import com.zenflow.app.core.util.validTimeBlock
+import com.zenflow.app.ui.majortodo.MajorTodoScreen
+import com.zenflow.app.ui.majortodo.PlannerTask
+import com.zenflow.app.ui.majortodo.PlannerTaskCard
+import com.zenflow.app.ui.majortodo.TaskEditorSheet
+import com.zenflow.app.ui.routines.CardOverflowMenu
+import com.zenflow.app.ui.theme.*
 
 private val BLOCK_COLORS = listOf("#1B4D42", "#C0785C", "#D4A843", "#7CA378", "#7C9EB2")
 
 @Composable
 fun DailyPlannerScreen(viewModel: DailyPlannerViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var upcoming by rememberSaveable { mutableStateOf(false) }
 
-    var upcoming by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(!upcoming, { upcoming = false }, { Text("Today") })
-            FilterChip(upcoming, { upcoming = true }, { Text("Upcoming") })
+        // Full-width pill segmented control matching Study
+        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(50),
+                color = ZenSurface,
+                border = BorderStroke(1.dp, ZenTextPrimary)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(4.dp).selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf(false to "Today", true to "All & Upcoming").forEach { (isUpcoming, label) ->
+                        val active = upcoming == isUpcoming
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 40.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(if (active) ZenForest else Color.Transparent)
+                                .selectable(
+                                    selected = active,
+                                    role = Role.Tab,
+                                    onClick = { upcoming = isUpcoming }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
+                                ),
+                                color = if (active) Color.White else ZenTextMuted,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
         }
-        if (upcoming) com.zenflow.app.ui.majortodo.MajorTodoScreen()
+        if (upcoming) MajorTodoScreen()
         else TodayPlanner(viewModel, state)
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TodayPlanner(viewModel: DailyPlannerViewModel, state: DailyPlannerUiState) {
-    // Schedule form state
     var showScheduleForm by remember { mutableStateOf(false) }
     var blockTitle by remember { mutableStateOf("") }
     var startTime by remember { mutableStateOf("09:00") }
     var endTime by remember { mutableStateOf("10:00") }
     var selectedColor by remember { mutableStateOf(BLOCK_COLORS.first()) }
-
     val validTimes = validTimeBlock(startTime, endTime)
 
-    // Goal form state
-    var showGoalForm by remember { mutableStateOf(false) }
-    var editingGoalId by remember { mutableStateOf<String?>(null) }
-    var goalText by remember { mutableStateOf("") }
-    var goalPriority by remember { mutableStateOf("medium") }
-
-    fun closeGoal() {
-        editingGoalId = null
-        goalText = ""
-        goalPriority = "medium"
-        showGoalForm = false
-    }
-
-    if (showGoalForm) {
-        androidx.compose.ui.window.Dialog(onDismissRequest = ::closeGoal) {
-            ZenCard(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                Text(if (editingGoalId != null) "Edit Goal" else "Add Daily Goal", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = goalText,
-                    onValueChange = { goalText = it },
-                    label = { Text("What matters most today?") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("high", "medium", "low").forEach { p ->
-                        FilterChip(
-                            selected = goalPriority == p,
-                            onClick = { goalPriority = p },
-                            label = { Text(p.replaceFirstChar { it.uppercase() }) }
-                        )
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        enabled = goalText.isNotBlank(),
-                        onClick = {
-                            if (goalText.trim().isNotEmpty()) {
-                                viewModel.saveGoal(editingGoalId, goalText, goalPriority)
-                                closeGoal()
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = ZenForest),
-                        shape = RoundedCornerShape(50)
-                    ) { Text(if (editingGoalId != null) "Update" else "Add Goal") }
-                    OutlinedButton(
-                        onClick = {
-                            closeGoal()
-                        },
-                        shape = RoundedCornerShape(50)
-                    ) { Text("Cancel") }
-                }
-            }
-        }
-    }
+    var showTaskSheet by remember { mutableStateOf(false) }
+    var editingTask by remember { mutableStateOf<PlannerTask?>(null) }
 
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // ============================================================
-        // SECTION 1: DAILY PLANNER (Primary Section: Upcoming Event + Chronological Time Blocks)
-        // ============================================================
         item {
-            Spacer(Modifier.height(2.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(state.displayDate, style = MaterialTheme.typography.labelMedium)
-                }
-                Button(
-                    onClick = { showScheduleForm = !showScheduleForm },
-                    colors = ButtonDefaults.buttonColors(containerColor = ZenForest),
-                    shape = RoundedCornerShape(50)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(state.displayDate, style = MaterialTheme.typography.labelMedium, color = ZenTextMuted)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = null)
-                    Spacer(Modifier.width(4.dp))
-                    Text(if (showScheduleForm) "Close" else "Schedule")
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .padding(end = 1.dp, bottom = 2.dp)
+                            .notebookShadow(cornerRadius = 24.dp, offsetX = 1.dp, offsetY = 2.dp)
+                    ) {
+                        Surface(
+                            onClick = { editingTask = null; showTaskSheet = true },
+                            shape = RoundedCornerShape(50),
+                            color = ZenForest,
+                            border = BorderStroke(1.dp, ZenTextPrimary),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                            ) {
+                                Icon(Icons.Default.Add, null, Modifier.size(18.dp), tint = Color.White)
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    "Add task",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .padding(end = 1.dp, bottom = 2.dp)
+                            .notebookShadow(cornerRadius = 24.dp, offsetX = 1.dp, offsetY = 2.dp)
+                    ) {
+                        Surface(
+                            onClick = { showScheduleForm = !showScheduleForm },
+                            shape = RoundedCornerShape(50),
+                            color = ZenTerracotta,
+                            border = BorderStroke(1.dp, ZenTextPrimary),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                            ) {
+                                Icon(Icons.Default.Schedule, null, Modifier.size(18.dp), tint = Color.White)
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    if (showScheduleForm) "Close block" else "Time block",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
 
-        if (state.upcomingEvent != null) item {
-            ZenCard(
-                modifier = Modifier.fillMaxWidth(),
-                containerColor = ZenForest
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        shape = CircleShape,
-                        color = ZenMint.copy(alpha = 0.2f),
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Event,
-                            contentDescription = null,
-                            tint = ZenMint,
-                            modifier = Modifier.padding(8.dp)
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (state.upcomingEvent?.isReminder == true) "UPCOMING REMINDER" else "NEXT MEETING / EVENT",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = ZenMint
-                        )
-                        if (state.upcomingEvent != null) {
+        state.upcomingEvent?.let { upcoming ->
+            item {
+                NotebookCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = ZenForest
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            shape = CircleShape,
+                            color = ZenMint.copy(alpha = 0.22f),
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(Icons.Default.Event, null, tint = ZenMint, modifier = Modifier.padding(8.dp))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = state.upcomingEvent!!.title,
-                                style = MaterialTheme.typography.titleLarge,
-                                color = Color.White
+                                if (upcoming.isReminder) "UPCOMING REMINDER" else "NEXT TIME BLOCK",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = ZenMint
                             )
+                            Text(upcoming.title, style = MaterialTheme.typography.titleLarge, color = Color.White)
                             Text(
-                                text = "${state.upcomingEvent!!.dateLabel} · ${state.upcomingEvent!!.timeLabel}",
+                                "${upcoming.dateLabel} · ${upcoming.timeLabel}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = Color.White.copy(alpha = 0.85f)
-                            )
-                        } else {
-                            Text(
-                                text = "No upcoming events scheduled",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Color.White
-                            )
-                            Text(
-                                text = state.displayDate,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color.White.copy(alpha = 0.75f)
                             )
                         }
                     }
@@ -249,14 +217,14 @@ private fun TodayPlanner(viewModel: DailyPlannerViewModel, state: DailyPlannerUi
             }
         }
 
-        // Collapsible Add Time Block Form
+        // Collapsible Quick Time Block Form
         item {
             AnimatedVisibility(
                 visible = showScheduleForm,
-                enter = fadeIn(tween(400)) + expandVertically(tween(400)),
-                exit = fadeOut(tween(300)) + shrinkVertically(tween(300))
+                enter = fadeIn(tween(380)) + expandVertically(tween(380)),
+                exit = fadeOut(tween(280)) + shrinkVertically(tween(280))
             ) {
-                ZenCard(modifier = Modifier.fillMaxWidth()) {
+                NotebookCard(modifier = Modifier.fillMaxWidth()) {
                     Text("Schedule Time Block", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
@@ -284,15 +252,15 @@ private fun TodayPlanner(viewModel: DailyPlannerViewModel, state: DailyPlannerUi
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    if (!validTimes) Text("Choose an end time after the start.", color = MaterialTheme.colorScheme.error)
+                    if (!validTimes) {
+                        Text("Choose an end time after the start.", color = ZenRose, style = MaterialTheme.typography.labelMedium)
+                    }
                     Button(
                         enabled = blockTitle.isNotBlank() && validTimes,
                         onClick = {
-                            if (blockTitle.trim().isNotEmpty()) {
-                                viewModel.addTimeBlock(blockTitle, startTime, endTime, selectedColor)
-                                blockTitle = ""
-                                showScheduleForm = false
-                            }
+                            viewModel.addTimeBlock(blockTitle, startTime, endTime, selectedColor)
+                            blockTitle = ""
+                            showScheduleForm = false
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = ZenForest),
                         shape = RoundedCornerShape(50)
@@ -303,10 +271,9 @@ private fun TodayPlanner(viewModel: DailyPlannerViewModel, state: DailyPlannerUi
 
         item { CalendarSection(state, viewModel::syncCalendar, viewModel::disconnectCalendar) }
 
-        // Chronological Time Blocks List (left empty when nothing is scheduled)
         if (state.timeBlocks.isNotEmpty()) {
             item {
-                ZenCard(modifier = Modifier.fillMaxWidth()) {
+                NotebookCard(modifier = Modifier.fillMaxWidth()) {
                     Text("Today's Schedule", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(8.dp))
                     state.timeBlocks.forEachIndexed { idx, block ->
@@ -315,67 +282,55 @@ private fun TodayPlanner(viewModel: DailyPlannerViewModel, state: DailyPlannerUi
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { viewModel.toggleTimeBlock(block) }
-                                .padding(vertical = 8.dp),
+                                .padding(vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.width(62.dp)) {
+                            Column(modifier = Modifier.width(56.dp)) {
                                 Text(block.startTime, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                                Text(block.endTime, style = MaterialTheme.typography.labelMedium)
+                                Text(block.endTime, style = MaterialTheme.typography.labelMedium, color = ZenTextMuted)
                             }
                             Box(
                                 modifier = Modifier
                                     .width(4.dp)
-                                    .height(32.dp)
+                                    .height(30.dp)
                                     .clip(RoundedCornerShape(2.dp))
                                     .background(accent)
                             )
-                            Spacer(Modifier.width(12.dp))
+                            Spacer(Modifier.width(10.dp))
                             Text(
                                 text = block.title,
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                 textDecoration = if (block.completed) TextDecoration.LineThrough else TextDecoration.None,
-                                color = if (block.completed) ZenTextMuted else MaterialTheme.colorScheme.onSurface,
+                                color = if (block.completed) ZenTextMuted else ZenTextPrimary,
                                 modifier = Modifier.weight(1f)
                             )
-                            ZenDeleteButton(
-    contentDescription = "Delete block",
-    onConfirm = { viewModel.deleteTimeBlock(block.id) }
-)
+                            CardOverflowMenu(
+                                itemLabel = block.title,
+                                onEdit = {
+                                    editingTask = PlannerTask(
+                                        id = block.id,
+                                        title = block.title,
+                                        date = block.dateIso,
+                                        priority = "medium",
+                                        done = block.completed,
+                                        block = block
+                                    )
+                                    showTaskSheet = true
+                                },
+                                onDelete = { viewModel.deleteTimeBlock(block.id) }
+                            )
                         }
                         if (idx < state.timeBlocks.lastIndex) {
-                            HorizontalDivider(color = ZenBorder)
+                            HorizontalDivider(color = ZenSurfaceVariant)
                         }
                     }
                 }
             }
         }
 
-        // SECTION 2: DAILY GOALS (no completion percentage)
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Daily goals", style = MaterialTheme.typography.titleLarge)
-                    Text("${state.completedGoalsCount} of ${state.todayGoals.size} done", color = ZenTextMuted)
-                }
-                Button(
-                    onClick = { showGoalForm = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = ZenTerracotta),
-                    shape = RoundedCornerShape(50)
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null)
-                    Spacer(Modifier.width(4.dp))
-                    Text("Goal")
-                }
-            }
-        }
-
         if (!state.bannerDismissed && state.uncarriedYesterdayGoals.isNotEmpty()) {
             item {
-                ZenCard(modifier = Modifier.fillMaxWidth()) {
+                NotebookCard(modifier = Modifier.fillMaxWidth(), containerColor = PastelHoney) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -386,61 +341,74 @@ private fun TodayPlanner(viewModel: DailyPlannerViewModel, state: DailyPlannerUi
                     }
                     state.uncarriedYesterdayGoals.forEach { old ->
                         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(old.text, modifier = Modifier.weight(1f))
-                            TextButton(onClick = { viewModel.carryOverOne(old) }) { Text("Carry over") }
+                            Text(old.text, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            TextButton(onClick = { viewModel.carryOverOne(old) }) { Text("Move to today") }
                         }
                     }
                     OutlinedButton(onClick = viewModel::carryOverAll, shape = RoundedCornerShape(50)) {
-                        Text("Carry Over All (${state.uncarriedYesterdayGoals.size})")
+                        Text("Carry over all (${state.uncarriedYesterdayGoals.size})")
                     }
                 }
             }
         }
 
-        if (state.todayGoals.isEmpty()) {
+        // Section: Today's To-do (Daily goals + due recurring tasks, sorted by priority)
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("To do today", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "${state.completedGoalsCount}/${state.totalGoalsCount} done",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = ZenTextMuted
+                )
+            }
+        }
+
+        if (state.todayTasks.isEmpty()) {
             item {
-                ZenCard(modifier = Modifier.fillMaxWidth()) {
-                    Text("No goals for today yet.", color = ZenTextMuted)
+                NotebookCard(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        "No tasks for today yet. Tap Add task for a daily, weekly, undated, or timed task.",
+                        color = ZenTextMuted,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
                 }
             }
         } else {
-            items(state.todayGoals, key = { it.id }) { goal ->
-                ZenCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { viewModel.toggleGoal(goal) }
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = if (goal.completed) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                            contentDescription = null,
-                            tint = if (goal.completed) ZenOlive else ZenTextMuted
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = goal.text,
-                                textDecoration = if (goal.completed) TextDecoration.LineThrough else TextDecoration.None
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            PriorityBadge(goal.priority)
-                        }
-                        IconButton(onClick = {
-                            editingGoalId = goal.id
-                            goalText = goal.text
-                            goalPriority = goal.priority
-                            showGoalForm = true
-                        }) { Icon(Icons.Default.Edit, contentDescription = "Edit goal") }
-                        ZenDeleteButton(
-    contentDescription = "Delete goal",
-    onConfirm = { viewModel.deleteGoal(goal.id) }
-)
-                    }
-                }
+            items(state.todayTasks, key = { it.id }) { task ->
+                PlannerTaskCard(
+                    task = task,
+                    todayIso = state.todayIso,
+                    onToggleDone = { viewModel.toggleTask(task, it) },
+                    onEdit = { editingTask = task; showTaskSheet = true },
+                    onDelete = { viewModel.deleteTask(task) }
+                )
             }
         }
 
-        // ============================================================
         item { Spacer(Modifier.height(16.dp)) }
+    }
+
+    if (showTaskSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showTaskSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = ZenSurface
+        ) {
+            TaskEditorSheet(
+                original = editingTask,
+                defaultMode = "today",
+                todayIso = state.todayIso,
+                onCancel = { showTaskSheet = false },
+                onSave = { draft ->
+                    viewModel.saveDraft(editingTask, draft)
+                    showTaskSheet = false
+                }
+            )
+        }
     }
 }

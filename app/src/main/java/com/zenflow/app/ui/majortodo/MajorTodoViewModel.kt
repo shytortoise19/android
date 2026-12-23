@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
 import com.zenflow.app.core.util.localDates
+import com.zenflow.app.core.util.priorityRank
 import com.zenflow.app.data.local.ZenFlowDatabase
 import com.zenflow.app.data.local.entity.*
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -19,6 +20,9 @@ data class PlannerTask(
     val date: String,
     val priority: String,
     val done: Boolean,
+    val note: String = "",
+    val deadline: String? = null,
+    val schedule: String = "once",
     val goal: DailyGoalEntity? = null,
     val todo: MajorTodoEntity? = null,
     val block: TimeBlockEntity? = null
@@ -26,24 +30,77 @@ data class PlannerTask(
 
 @HiltViewModel
 class MajorTodoViewModel @Inject constructor(private val db: ZenFlowDatabase) : ViewModel() {
-    val groups = combine(db.goalDao().observeAllGoals(), db.majorTodoDao().observeAllTodos(),
-        db.timeBlockDao().observeAll(), localDates) { goals, todos, blocks, today ->
+    val groups = combine(
+        db.goalDao().observeAllGoals(),
+        db.majorTodoDao().observeAllTodos(),
+        db.timeBlockDao().observeAll(),
+        localDates
+    ) { goals, todos, blocks, today ->
         val rows = goals.filter { it.dateIso != today }.map {
-            PlannerTask(it.id, it.text, it.dateIso, it.priority, it.completed, goal = it)
+            PlannerTask(
+                id = it.id,
+                title = it.text,
+                date = it.dateIso,
+                priority = it.priority,
+                done = it.completed,
+                note = it.note,
+                deadline = it.deadlineIso,
+                goal = it
+            )
         } + todos.map {
-            PlannerTask(it.id, it.text, it.dueDateIso, it.priority, it.completed, todo = it)
+            PlannerTask(
+                id = it.id,
+                title = it.text,
+                date = it.dueDateIso,
+                priority = it.priority,
+                done = it.completed,
+                note = it.note,
+                deadline = it.dueDateIso.takeIf { d -> d.isNotBlank() },
+                schedule = it.schedule,
+                todo = it
+            )
         } + blocks.filter { it.dateIso != today }.map {
-            PlannerTask(it.id, it.title, it.dateIso, "medium", it.completed, block = it)
+            PlannerTask(
+                id = it.id,
+                title = it.title,
+                date = it.dateIso,
+                priority = "medium",
+                done = it.completed,
+                block = it
+            )
         }
-        rows.sortedWith(compareBy<PlannerTask> { it.date.isBlank() }.thenBy { it.date }.thenBy { it.block?.startTime })
-            .groupBy {
-                when {
-                    it.done -> "Completed"
-                    it.date.isBlank() -> "Undated"
-                    it.date < today -> "Overdue"
-                    else -> it.date
-                }
+
+        val sorted = rows.sortedWith(
+            compareBy<PlannerTask> { it.done }
+                .thenBy { priorityRank(it.priority) }
+                .thenBy { it.date.isBlank() }
+                .thenBy { it.date }
+                .thenBy { it.block?.startTime.orEmpty() }
+                .thenBy { it.title.lowercase() }
+        )
+
+        val bucketOrder = sorted.groupBy { task ->
+            when {
+                task.done -> "Completed"
+                task.schedule != "once" -> "Recurring"
+                task.deadline != null && task.deadline < today -> "Overdue"
+                task.date.isNotBlank() && task.date < today -> "Overdue"
+                task.date.isBlank() -> "Undated"
+                else -> task.date
             }
+        }
+
+        // Keep sections in intuitive reading order
+        val ordered = linkedMapOf<String, List<PlannerTask>>()
+        bucketOrder["Overdue"]?.let { ordered["Overdue"] = it }
+        bucketOrder["Recurring"]?.let { ordered["Recurring"] = it }
+        bucketOrder.keys
+            .filter { it !in setOf("Overdue", "Recurring", "Undated", "Completed") }
+            .sorted()
+            .forEach { ordered[it] = bucketOrder.getValue(it) }
+        bucketOrder["Undated"]?.let { ordered["Undated"] = it }
+        bucketOrder["Completed"]?.let { ordered["Completed"] = it }
+        ordered
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     fun remove(task: PlannerTask) {
@@ -56,21 +113,61 @@ class MajorTodoViewModel @Inject constructor(private val db: ZenFlowDatabase) : 
         }
     }
 
-    fun save(old: PlannerTask?, title: String, date: String, priority: String, done: Boolean,
-             start: String? = null, end: String? = null) {
+    fun toggleDone(task: PlannerTask, done: Boolean) {
+        viewModelScope.launch {
+            when {
+                task.block != null -> db.timeBlockDao().upsertBlock(task.block.copy(completed = done))
+                task.goal != null -> db.goalDao().upsertGoal(task.goal.copy(completed = done))
+                task.todo != null -> db.majorTodoDao().upsertTodo(task.todo.copy(completed = done))
+            }
+        }
+    }
+
+    fun saveDraft(old: PlannerTask?, draft: TaskDraft) {
         val id = old?.id ?: UUID.randomUUID().toString()
+        val isRecurringOrUndated = draft.mode in setOf("undated", "daily", "weekly", "monthly")
         viewModelScope.launch {
             db.withTransaction {
-                if (old?.block != null && start == null) db.timeBlockDao().deleteBlockById(id)
-                if (old?.goal != null && (start != null || date.isEmpty())) db.goalDao().deleteGoalById(id)
-                if (old?.todo != null && date.isNotEmpty()) db.majorTodoDao().deleteTodoById(id)
+                if (old?.block != null && draft.startTime == null) db.timeBlockDao().deleteBlockById(id)
+                if (old?.goal != null && (draft.startTime != null || isRecurringOrUndated)) db.goalDao().deleteGoalById(id)
+                if (old?.todo != null && !isRecurringOrUndated) db.majorTodoDao().deleteTodoById(id)
                 when {
-                    start != null && end != null -> db.timeBlockDao().upsertBlock(
-                        TimeBlockEntity(id, date, start, end, title, old?.block?.colorHex ?: "#405D48", done))
-                    date.isNotEmpty() -> db.goalDao().upsertGoal(
-                        DailyGoalEntity(id, date, title, priority, done, old?.goal?.createdAtMillis ?: System.currentTimeMillis()))
-                    else -> db.majorTodoDao().upsertTodo(MajorTodoEntity(id, title, priority, "", "",
-                        done, old?.todo?.createdAtIso ?: LocalDate.now().toString()))
+                    draft.startTime != null && draft.endTime != null -> db.timeBlockDao().upsertBlock(
+                        TimeBlockEntity(
+                            id = id,
+                            dateIso = draft.dateIso.ifBlank { LocalDate.now().toString() },
+                            startTime = draft.startTime,
+                            endTime = draft.endTime,
+                            title = draft.title,
+                            colorHex = old?.block?.colorHex ?: "#405D48",
+                            completed = old?.done ?: false
+                        )
+                    )
+                    isRecurringOrUndated -> db.majorTodoDao().upsertTodo(
+                        MajorTodoEntity(
+                            id = id,
+                            text = draft.title,
+                            priority = draft.priority,
+                            dueDateIso = draft.deadlineIso.orEmpty(),
+                            category = old?.todo?.category.orEmpty(),
+                            completed = old?.done ?: false,
+                            createdAtIso = old?.todo?.createdAtIso ?: LocalDate.now().toString(),
+                            note = draft.note,
+                            schedule = draft.schedule
+                        )
+                    )
+                    else -> db.goalDao().upsertGoal(
+                        DailyGoalEntity(
+                            id = id,
+                            dateIso = draft.dateIso.ifBlank { LocalDate.now().toString() },
+                            text = draft.title,
+                            priority = draft.priority,
+                            completed = old?.done ?: false,
+                            createdAtMillis = old?.goal?.createdAtMillis ?: System.currentTimeMillis(),
+                            note = draft.note,
+                            deadlineIso = draft.deadlineIso
+                        )
+                    )
                 }
             }
         }
