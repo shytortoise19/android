@@ -3,16 +3,29 @@ package com.zenflow.app.ui.navigation
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.layout.WindowInsets
-import com.zenflow.app.ui.theme.ZenTextPrimary
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import com.zenflow.app.ui.theme.ZenTextPrimary
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.CheckCircle
@@ -28,9 +41,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -107,8 +117,17 @@ fun ZenFlowApp(onLockNow: () -> Unit) {
     val hideBottomBar = isDetailScreen || currentRoute == ZenFlowRoute.POMODORO
 
     fun navigateTo(route: ZenFlowRoute) {
+        val startId = navController.graph.findStartDestination().id
+        if (route == ZenFlowRoute.DASHBOARD) {
+            if (currentRoute != ZenFlowRoute.DASHBOARD) {
+                if (!navController.popBackStack(startId, inclusive = false)) {
+                    navController.navigate(route.route) { launchSingleTop = true }
+                }
+            }
+            return
+        }
         navController.navigate(route.route) {
-            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+            popUpTo(startId) { saveState = true }
             launchSingleTop = true
             restoreState = true
         }
@@ -147,27 +166,66 @@ fun ZenFlowApp(onLockNow: () -> Unit) {
         },
         bottomBar = {
             if (!hideBottomBar) {
-                NavigationBar(
-                    modifier = Modifier.navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp)
-                        .clip(RoundedCornerShape(40.dp)),
-                    containerColor = ZenTextPrimary,
-                    windowInsets = WindowInsets(0, 0, 0, 0)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 24.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    BOTTOM_BAR_ROUTES.forEach { dest ->
-                        val selected = currentRoute == dest
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = { navigateTo(dest) },
-                            icon = { Icon(dest.icon, contentDescription = null) },
-                            label = { Text(dest.shortLabel, maxLines = 1) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = ZenForest,
-                                selectedTextColor = ZenSurface,
-                                indicatorColor = ZenSurfaceVariant,
-                                unselectedIconColor = ZenSurfaceVariant,
-                                unselectedTextColor = ZenSurfaceVariant
-                            )
-                        )
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                        shape = RoundedCornerShape(32.dp),
+                        color = ZenTextPrimary,
+                        shadowElevation = 4.dp
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .selectableGroup(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            BOTTOM_BAR_ROUTES.forEach { dest ->
+                                val selected = currentRoute == dest
+                                val tint = if (selected) ZenSurface else ZenSurfaceVariant.copy(alpha = 0.72f)
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(24.dp))
+                                        .background(if (selected) ZenSurface.copy(alpha = 0.16f) else Color.Transparent)
+                                        .selectable(
+                                            selected = selected,
+                                            role = Role.Tab,
+                                            onClick = { navigateTo(dest) }
+                                        )
+                                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        dest.icon,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp),
+                                        tint = tint
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        dest.shortLabel,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 10.sp,
+                                            lineHeight = 12.sp,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                        ),
+                                        color = tint,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -191,6 +249,7 @@ private fun ZenFlowNavHost(
 ) {
     val notebook = androidx.hilt.navigation.compose.hiltViewModel<com.zenflow.app.ui.dashboard.DashboardViewModel>()
     val habits = androidx.hilt.navigation.compose.hiltViewModel<com.zenflow.app.ui.habits.HabitsViewModel>()
+    val routines = androidx.hilt.navigation.compose.hiltViewModel<com.zenflow.app.ui.routines.RoutinesViewModel>()
     val timer = androidx.hilt.navigation.compose.hiltViewModel<com.zenflow.app.ui.pomodoro.PomodoroViewModel>().engine
     val coach = androidx.hilt.navigation.compose.hiltViewModel<com.zenflow.app.ui.study.StudyPlanViewModel>()
     NavHost(
@@ -201,19 +260,21 @@ private fun ZenFlowNavHost(
         exitTransition = { fadeOut(animationSpec = tween(450)) }
     ) {
         composable(ZenFlowRoute.DASHBOARD.route) {
-            DashboardScreen(notebook, habits, timer,
+            DashboardScreen(notebook, habits, routines, timer,
                 focus = { onNavigate(ZenFlowRoute.POMODORO) },
                 settings = { onNavigate(ZenFlowRoute.SETTINGS) },
                 openHabits = { onNavigate(ZenFlowRoute.HABITS) },
                 planner = { onNavigate(ZenFlowRoute.PLANNER) },
-                journal = { navController.navigate(ZenFlowRoute.JOURNAL.route) })
+                journal = {
+                    navController.navigate(ZenFlowRoute.JOURNAL.route) { launchSingleTop = true }
+                })
         }
         composable(ZenFlowRoute.PLANNER.route) { DailyPlannerScreen() }
         composable(ZenFlowRoute.HABITS.route) {
-            HabitsScreen(habits, openRoutines = { onNavigate(ZenFlowRoute.ROUTINES) })
+            HabitsScreen(habits, routines, openRoutines = { onNavigate(ZenFlowRoute.ROUTINES) })
         }
         composable(ZenFlowRoute.JOURNAL.route) { com.zenflow.app.ui.dashboard.JournalScreen(notebook) }
-        composable(ZenFlowRoute.ROUTINES.route) { RoutinesScreen() }
+        composable(ZenFlowRoute.ROUTINES.route) { RoutinesScreen(routines) }
         composable(ZenFlowRoute.STUDY.route) {
             StudyScreen(
                 studyActions = { insights ->

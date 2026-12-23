@@ -1,5 +1,6 @@
 package com.zenflow.app.ui.study
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -14,26 +15,30 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -53,24 +58,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zenflow.app.core.util.DateUtils
 import com.zenflow.app.domain.study.HeatmapMode
 import com.zenflow.app.domain.study.StudyActivityCalculator
-import com.zenflow.app.ui.theme.ZenBorder
-import com.zenflow.app.ui.theme.ZenCard
+import com.zenflow.app.ui.theme.NotebookCard
+import com.zenflow.app.ui.theme.PastelHoney
 import com.zenflow.app.ui.theme.ZenDeleteButton
 import com.zenflow.app.ui.theme.ZenForest
-import com.zenflow.app.ui.theme.ZenGold
-import com.zenflow.app.ui.theme.ZenOlive
 import com.zenflow.app.ui.theme.ZenRose
+import com.zenflow.app.ui.theme.ZenSurface
 import com.zenflow.app.ui.theme.ZenSurfaceVariant
 import com.zenflow.app.ui.theme.ZenTerracotta
 import com.zenflow.app.ui.theme.ZenTextMuted
+import com.zenflow.app.ui.theme.ZenTextPrimary
+import com.zenflow.app.ui.theme.notebookShadow
 
 @Composable
 fun StudyScreen(
@@ -125,36 +133,61 @@ fun StudyScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                FilterChip(!insights, { insights = false }, { Text("Study") })
-                FilterChip(insights, { insights = true }, { Text("Insights") })
+            Spacer(Modifier.height(2.dp))
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(50),
+                color = ZenSurface,
+                border = BorderStroke(1.dp, ZenTextPrimary)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(4.dp).selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf(false to "Study", true to "Insights").forEach { (isInsightsTab, label) ->
+                        val active = insights == isInsightsTab
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 40.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(if (active) ZenForest else Color.Transparent)
+                                .selectable(
+                                    selected = active,
+                                    role = Role.Tab,
+                                    onClick = { insights = isInsightsTab }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
+                                ),
+                                color = if (active) Color.White else ZenTextMuted,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
             }
         }
         item { studyActions(insights) }
         if (insights) {
 
-        // Summary Metrics Card (Total Topics, In Progress, Mastered, Total Study Time)
+        // Summary Metrics Card (Topics, Study Time, Sessions / Streak)
         item {
-            Spacer(Modifier.height(4.dp))
-            ZenCard(modifier = Modifier.fillMaxWidth()) {
+            NotebookCard(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
                         Text("${state.totalTopics}", style = MaterialTheme.typography.titleLarge)
-                        Text("Total Topics", style = MaterialTheme.typography.labelMedium)
+                        Text("Topics", style = MaterialTheme.typography.labelMedium)
                     }
-                    Column {
-                        Text("${state.inProgressCount}", style = MaterialTheme.typography.titleLarge, color = ZenTerracotta)
-                        Text("In Progress", style = MaterialTheme.typography.labelMedium)
-                    }
-                    Column {
-                        Text("${state.masteredCount}", style = MaterialTheme.typography.titleLarge, color = ZenOlive)
-                        Text("Mastered", style = MaterialTheme.typography.labelMedium)
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             StudyActivityCalculator.formatDuration(state.totalStudyMinutes),
                             style = MaterialTheme.typography.titleLarge,
@@ -162,17 +195,23 @@ fun StudyScreen(
                         )
                         Text("Study Time", style = MaterialTheme.typography.labelMedium)
                     }
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                        val sessions = state.topics.sumOf { it.sessionCount }
+                        Text("$sessions", style = MaterialTheme.typography.titleLarge, color = ZenTerracotta)
+                        Text("Sessions", style = MaterialTheme.typography.labelMedium)
+                    }
                 }
                 if (state.studyStreakDays > 0) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(10.dp))
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = ZenSurfaceVariant
+                        color = PastelHoney
                     ) {
                         Text(
                             "🔥 ${state.studyStreakDays}-day study streak",
-                            style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                            color = ZenTextPrimary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }
                 }
@@ -181,7 +220,7 @@ fun StudyScreen(
 
         // Daily Study Activity Heatmap
         item {
-            ZenCard(modifier = Modifier.fillMaxWidth()) {
+            NotebookCard(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -346,41 +385,87 @@ fun StudyScreen(
         }
 
         } else {
-        // Action Pills: + Add Topic | + Log Session
+        // Action Pills: + Add Topic | Log Session
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Button(
-                    onClick = {
-                        showSessionForm = false
-                        showTopicForm = !showTopicForm
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = ZenTerracotta),
-                    shape = RoundedCornerShape(50),
-                    modifier = Modifier.weight(1f)
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .padding(end = 1.dp, bottom = 2.dp)
+                        .notebookShadow(cornerRadius = 24.dp, offsetX = 1.dp, offsetY = 2.dp)
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = null)
-                    Spacer(Modifier.width(4.dp))
-                    Text(if (showTopicForm) "Close Topic" else "Add Topic")
-                }
-                Button(
-                    onClick = {
-                        showTopicForm = false
-                        if (sessionTopicId.isBlank()) {
-                            sessionTopicId = state.allTopics.firstOrNull()?.id.orEmpty()
+                    Surface(
+                        onClick = {
+                            showSessionForm = false
+                            showTopicForm = !showTopicForm
+                        },
+                        shape = RoundedCornerShape(50),
+                        color = ZenTerracotta,
+                        border = BorderStroke(1.dp, ZenTextPrimary),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.White)
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                if (showTopicForm) "Close Topic" else "Add Topic",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        showSessionForm = !showSessionForm
-                    },
-                    enabled = state.allTopics.isNotEmpty(),
-                    colors = ButtonDefaults.buttonColors(containerColor = ZenForest),
-                    shape = RoundedCornerShape(50),
-                    modifier = Modifier.weight(1f)
+                    }
+                }
+                val canLog = state.allTopics.isNotEmpty()
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .padding(end = 1.dp, bottom = 2.dp)
+                        .notebookShadow(
+                            cornerRadius = 24.dp,
+                            offsetX = 1.dp,
+                            offsetY = 2.dp,
+                            color = if (canLog) ZenTextPrimary else ZenTextPrimary.copy(alpha = 0.25f)
+                        )
                 ) {
-                    Icon(Icons.Default.Schedule, contentDescription = null)
-                    Spacer(Modifier.width(4.dp))
-                    Text(if (showSessionForm) "Close Log" else "Log Session")
+                    Surface(
+                        onClick = {
+                            showTopicForm = false
+                            if (sessionTopicId.isBlank()) {
+                                sessionTopicId = state.allTopics.firstOrNull()?.id.orEmpty()
+                            }
+                            showSessionForm = !showSessionForm
+                        },
+                        enabled = canLog,
+                        shape = RoundedCornerShape(50),
+                        color = if (canLog) ZenForest else ZenForest.copy(alpha = 0.45f),
+                        border = BorderStroke(1.dp, if (canLog) ZenTextPrimary else ZenTextPrimary.copy(alpha = 0.25f)),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.White)
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                if (showSessionForm) "Close Log" else "Log Session",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -392,7 +477,7 @@ fun StudyScreen(
                 enter = fadeIn(tween(420)) + expandVertically(tween(420)),
                 exit = fadeOut(tween(320)) + shrinkVertically(tween(320))
             ) {
-                ZenCard(modifier = Modifier.fillMaxWidth()) {
+                NotebookCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         if (editingTopicId != null) "Edit Study Topic" else "Add Study Topic",
                         style = MaterialTheme.typography.titleMedium
@@ -416,20 +501,7 @@ fun StudyScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        STUDY_STATUS_OPTIONS.forEach { (key, label) ->
-                            FilterChip(
-                                selected = status == key,
-                                onClick = { status = key },
-                                label = { Text(label) }
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = {
@@ -441,7 +513,8 @@ fun StudyScreen(
                                 }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = ZenTerracotta),
-                            shape = RoundedCornerShape(50)
+                            shape = RoundedCornerShape(50),
+                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
                         ) {
                             Text(if (editingTopicId != null) "Update" else "Save Topic")
                         }
@@ -460,7 +533,7 @@ fun StudyScreen(
                 enter = fadeIn(tween(420)) + expandVertically(tween(420)),
                 exit = fadeOut(tween(320)) + shrinkVertically(tween(320))
             ) {
-                ZenCard(modifier = Modifier.fillMaxWidth()) {
+                NotebookCard(modifier = Modifier.fillMaxWidth()) {
                     Text("Log Study Session", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(8.dp))
                     Text("Topic", style = MaterialTheme.typography.labelMedium)
@@ -555,22 +628,19 @@ fun StudyScreen(
             }
         }
 
-        // Topic Filter Chips
-        item {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = state.statusFilter == "all",
-                    onClick = { viewModel.setFilter("all") },
-                    label = { Text("All") }
-                )
-                STUDY_STATUS_OPTIONS.forEach { (key, label) ->
-                    FilterChip(
-                        selected = state.statusFilter == key,
-                        onClick = { viewModel.setFilter(key) },
-                        label = { Text(label) }
+        // Topic Section Header
+        if (state.topics.isNotEmpty()) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Topics", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "${state.topics.size} total",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ZenTextMuted
                     )
                 }
             }
@@ -579,32 +649,47 @@ fun StudyScreen(
         // Clickable Topic List
         if (state.topics.isEmpty()) {
             item {
-                ZenCard(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        "No study topics yet. Tap + Add Topic to begin your study journal.",
-                        color = ZenTextMuted
-                    )
+                NotebookCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.MenuBook, null, Modifier.size(22.dp), tint = ZenTerracotta)
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            "No study topics yet. Tap Add Topic or Study plan to get started.",
+                            color = ZenTextMuted,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
                 }
             }
         } else {
             items(state.topics, key = { it.topic.id }) { summary ->
                 val item = summary.topic
-                ZenCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpenTopicDetail(item.id) }
+                NotebookCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { onOpenTopicDetail(item.id) }
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(item.topic, style = MaterialTheme.typography.titleMedium)
-                            Spacer(Modifier.height(4.dp))
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                StudyStatusBadge(item.status)
-                                if (item.subject.isNotBlank()) {
-                                    Text(item.subject, style = MaterialTheme.typography.labelMedium, color = ZenTerracotta)
+                            Text(
+                                item.topic,
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (item.subject.isNotBlank() && !item.subject.equals(item.topic, ignoreCase = true)) {
+                                Spacer(Modifier.height(4.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = PastelHoney
+                                ) {
+                                    Text(
+                                        item.subject,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                        color = ZenTerracotta,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                         }
@@ -616,20 +701,24 @@ fun StudyScreen(
                             showSessionForm = false
                             showTopicForm = true
                         }) {
-                            Icon(Icons.Default.Edit, contentDescription = "Edit topic")
+                            Icon(Icons.Default.Edit, contentDescription = "Edit topic", tint = ZenTextMuted)
                         }
                         ZenDeleteButton(
-    contentDescription = "Delete topic",
-    onConfirm = {
-                            if (editingTopicId == item.id) resetTopicForm()
-                            viewModel.deleteTopic(item.id)
-                        }
-)
+                            contentDescription = "Delete topic",
+                            onConfirm = {
+                                if (editingTopicId == item.id) resetTopicForm()
+                                viewModel.deleteTopic(item.id)
+                            }
+                        )
                     }
-                    Spacer(Modifier.height(8.dp))
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        color = ZenSurfaceVariant
+                    )
                     Text(
                         "${summary.sessionCount} session(s) · ${StudyActivityCalculator.formatDuration(summary.totalMinutes)} · Last studied ${item.lastStudiedIso}",
-                        style = MaterialTheme.typography.labelMedium
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ZenTextMuted
                     )
                 }
             }
@@ -637,32 +726,5 @@ fun StudyScreen(
 
         }
         item { Spacer(Modifier.height(16.dp)) }
-    }
-}
-
-val STUDY_STATUS_OPTIONS = listOf(
-    "not_started" to "Not Started",
-    "in_progress" to "In Progress",
-    "mastered" to "Mastered"
-)
-
-@Composable
-fun StudyStatusBadge(status: String) {
-    val (label, color) = when (status) {
-        "mastered" -> "Mastered" to ZenOlive
-        "in_progress" -> "In Progress" to ZenTerracotta
-        else -> "Not Started" to ZenGold
-    }
-    Surface(
-        shape = RoundedCornerShape(50),
-        color = color.copy(alpha = 0.16f),
-        border = androidx.compose.foundation.BorderStroke(1.dp, ZenBorder)
-    ) {
-        Text(
-            text = label,
-            color = color,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-        )
     }
 }

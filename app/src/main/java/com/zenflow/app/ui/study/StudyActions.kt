@@ -1,13 +1,27 @@
 package com.zenflow.app.ui.study
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.outlined.EventNote
+import androidx.compose.material.icons.outlined.HistoryEdu
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zenflow.app.core.util.DateUtils
@@ -15,7 +29,6 @@ import com.zenflow.app.domain.study.*
 import com.zenflow.app.ui.pomodoro.PomodoroPhase
 import com.zenflow.app.ui.pomodoro.FocusEngine
 import com.zenflow.app.ui.theme.*
-import java.time.DayOfWeek
 import java.time.LocalDate
 
 @Composable
@@ -38,33 +51,175 @@ fun StudyActions(
 
     if (insights) {
         val week = remember(log, day) { log.review(day) }
-        Text("${week.completed} of ${week.planned} planned blocks · ${week.extra} extra")
-        Button(onClick = { dialog = "review" }) { Text("Weekly review · 5 min") }
-    } else ZenCard(Modifier.fillMaxWidth()) {
-        Text(if (busy) "Focus in progress" else if (next == null) "Plan your study" else if (plan.isNotEmpty() && plan.all { it.done >= it.goal } && due.isEmpty()) "Plan complete · Optional extra session" else "Up next",
-            style = MaterialTheme.typography.labelMedium, color = ZenForest)
+        NotebookCard(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.HistoryEdu, null, Modifier.size(18.dp), tint = ZenTerracotta)
+                Spacer(Modifier.width(6.dp))
+                Text("Weekly check-in", style = MaterialTheme.typography.titleSmall, color = ZenTerracotta)
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "${week.completed} of ${week.planned} planned blocks" +
+                    if (week.extra > 0) " · ${week.extra} extra" else "",
+                style = MaterialTheme.typography.titleLarge
+            )
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = { dialog = "review" },
+                shape = RoundedCornerShape(50),
+                colors = ButtonDefaults.buttonColors(containerColor = ZenForest),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+            ) {
+                Text("Weekly review · 5 min")
+            }
+        }
+    } else NotebookCard(Modifier.fillMaxWidth()) {
+        val eyebrow = when {
+            busy -> "Focus in progress"
+            next == null -> "Plan your study"
+            plan.isNotEmpty() && plan.all { it.done >= it.goal } && due.isEmpty() -> "Plan complete · Optional extra"
+            else -> "Up next"
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.AutoStories, null, Modifier.size(18.dp), tint = ZenTerracotta)
+            Spacer(Modifier.width(6.dp))
+            Text(
+                eyebrow,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = ZenTerracotta
+            )
+        }
+        Spacer(Modifier.height(8.dp))
         if (busy) {
             Text(timerState.taskLabel.ifBlank { "Focus session" }, style = MaterialTheme.typography.titleLarge)
-            Button(onClick = openTimer, modifier = Modifier.fillMaxWidth()) { Text("Return to timer") }
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = openTimer,
+                shape = RoundedCornerShape(50),
+                colors = ButtonDefaults.buttonColors(containerColor = ZenForest),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)
+            ) {
+                Icon(Icons.Default.PlayArrow, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Return to timer")
+            }
         } else if (next != null) {
             Text(next.title(), style = MaterialTheme.typography.titleLarge)
-            plan.find { it.topic.id == next.id }?.let {
-                Text("${it.done} of ${it.goal} Pomodoros complete", color = ZenTextMuted)
+            plan.find { it.topic.id == next.id }?.let { target ->
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "${target.done} of ${target.goal} Pomodoros complete",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = ZenTextMuted
+                )
+                Spacer(Modifier.height(6.dp))
+                LinearProgressIndicator(
+                    progress = { (target.done.toFloat() / target.goal.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)),
+                    color = ZenForest,
+                    trackColor = ZenSurfaceVariant
+                )
             }
-            Button(onClick = { timer.startStudy(next, false); openTimer() },
-                modifier = Modifier.fillMaxWidth()) { Text("Start · 25 min") }
-            OutlinedButton(onClick = { timer.startStudy(next, true); openTimer() },
-                modifier = Modifier.fillMaxWidth()) { Text("Just do 2 minutes") }
+            Spacer(Modifier.height(12.dp))
+            Button(
+                onClick = { timer.startStudy(next, false); openTimer() },
+                shape = RoundedCornerShape(50),
+                colors = ButtonDefaults.buttonColors(containerColor = ZenForest),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)
+            ) {
+                Icon(Icons.Default.PlayArrow, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Start · 25 min")
+            }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { timer.startStudy(next, true); openTimer() },
+                shape = RoundedCornerShape(50),
+                border = BorderStroke(1.dp, ZenForest.copy(alpha = 0.6f)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = ZenForest),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+            ) {
+                Text("Just do 2 minutes")
+            }
         } else {
-            Text("Choose a subject and how many 25-minute sessions to aim for.")
+            Text(
+                "Choose a subject and how many 25-minute sessions to aim for.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = ZenTextMuted
+            )
         }
-        TextButton(onClick = { dialog = "plan" }) {
-            Text("Study plan")
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (next == null && !busy) {
+                Button(
+                    onClick = { dialog = "plan" },
+                    shape = RoundedCornerShape(50),
+                    colors = ButtonDefaults.buttonColors(containerColor = ZenForest),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 46.dp)
+                ) {
+                    Icon(Icons.Outlined.EventNote, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Study plan", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            } else {
+                OutlinedButton(
+                    onClick = { dialog = "plan" },
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(1.dp, ZenTextPrimary.copy(alpha = 0.35f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = ZenTextPrimary),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 44.dp)
+                ) {
+                    Icon(Icons.Outlined.EventNote, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Study plan", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (!busy) {
+                OutlinedButton(
+                    onClick = openTimer,
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(1.dp, ZenTextPrimary.copy(alpha = 0.35f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = ZenTextPrimary),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 44.dp)
+                ) {
+                    Icon(Icons.Outlined.Timer, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Free focus", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
-        if (!busy) TextButton(onClick = openTimer) { Text("Free focus") }
         if (due.isNotEmpty()) {
-            TextButton(onClick = { dialog = "revision" }) {
-                Text("Review due · ${due.first().topic.title()}" + if (due.size > 1) " +${due.size - 1}" else "")
+            Spacer(Modifier.height(10.dp))
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = PastelHoney,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { dialog = "revision" }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Review due · ${due.first().topic.title()}" + if (due.size > 1) " +${due.size - 1}" else "",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            color = ZenTextPrimary
+                        ),
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Icon(Icons.Default.ChevronRight, null, Modifier.size(16.dp), tint = ZenTextMuted)
+                }
             }
         }
     }

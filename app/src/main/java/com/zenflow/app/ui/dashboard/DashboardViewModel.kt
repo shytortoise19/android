@@ -44,6 +44,7 @@ class DashboardViewModel @Inject constructor(
 
     val name = preferences.userName
     val water = journal.observeWater()
+    val moodCheckIns = journal.observeMoodCheckIns()
     val major = todos.observeAllTodos()
     val completions = habitDao.observeAllCompletions()
     val greeting = localMinutes.map {
@@ -78,6 +79,23 @@ class DashboardViewModel @Inject constructor(
 
     fun water(day: String, delta: Int) {
         viewModelScope.launch { journal.changeWater(day, delta) }
+    }
+
+    fun logMood(day: String, moodKey: String) {
+        viewModelScope.launch {
+            journal.saveMoodCheckIn(
+                MoodCheckIn(
+                    id = "mood_${UUID.randomUUID()}",
+                    dateIso = day,
+                    mood = moodKey,
+                    enteredAtMillis = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    fun deleteMoodCheckIn(id: String) {
+        viewModelScope.launch { journal.deleteMoodCheckIn(id) }
     }
 
     fun tick(todo: MajorTodoEntity) {

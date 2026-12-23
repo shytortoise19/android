@@ -49,6 +49,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -77,6 +80,22 @@ val ZEN_MOODS = listOf(
 
 fun moodOptionFor(score: Int?): MoodOption? = ZEN_MOODS.firstOrNull { it.score == score }
 
+data class CheckInMood(
+    val key: String,
+    val emoji: String,
+    val label: String,
+    val tileColor: Color
+)
+
+val CHECK_IN_MOODS = listOf(
+    CheckInMood("energized", "✨", "Energized", Color(0xFFFAE6C8)),
+    CheckInMood("stressed", "🌊", "Stressed", Color(0xFFF5D8CE)),
+    CheckInMood("peaceful", "🌿", "Peaceful", Color(0xFFDDE6D5)),
+    CheckInMood("uneasy", "☁️", "Uneasy", Color(0xFFE3E4E0))
+)
+
+fun checkInMoodFor(key: String?): CheckInMood? = CHECK_IN_MOODS.firstOrNull { it.key == key }
+
 fun priorityColor(priority: String): Color = when (priority) {
     "high" -> ZenRose
     "medium" -> ZenGold
@@ -88,6 +107,57 @@ fun parseHexColor(hex: String, fallback: Color = ZenSage): Color {
         val clean = hex.removePrefix("#")
         Color(android.graphics.Color.parseColor("#$clean"))
     }.getOrDefault(fallback)
+}
+
+fun Modifier.notebookShadow(
+    cornerRadius: Dp = 18.dp,
+    offsetX: Dp = 2.dp,
+    offsetY: Dp = 3.dp,
+    color: Color = ZenTextPrimary
+): Modifier = drawBehind {
+    val r = cornerRadius.toPx()
+    drawRoundRect(
+        color = color,
+        topLeft = Offset(offsetX.toPx(), offsetY.toPx()),
+        size = size,
+        cornerRadius = CornerRadius(r, r)
+    )
+}
+
+@Composable
+fun NotebookCard(
+    modifier: Modifier = Modifier,
+    containerColor: Color = ZenSurface,
+    cornerRadius: Dp = 18.dp,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Box(
+        modifier = modifier
+            .padding(end = 2.dp, bottom = 3.dp)
+            .notebookShadow(cornerRadius = cornerRadius, offsetX = 2.dp, offsetY = 3.dp)
+    ) {
+        if (onClick != null) {
+            Surface(
+                onClick = onClick,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(cornerRadius),
+                color = containerColor,
+                border = BorderStroke(1.2.dp, ZenTextPrimary)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), content = content)
+            }
+        } else {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(cornerRadius),
+                color = containerColor,
+                border = BorderStroke(1.2.dp, ZenTextPrimary)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), content = content)
+            }
+        }
+    }
 }
 
 @Composable

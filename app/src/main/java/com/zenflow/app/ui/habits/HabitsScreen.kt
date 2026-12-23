@@ -4,6 +4,7 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -11,24 +12,36 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
-import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zenflow.app.core.util.DateUtils
 import com.zenflow.app.core.util.nextDue
 import com.zenflow.app.core.util.tags
 import com.zenflow.app.data.local.entity.HabitEntity
+import com.zenflow.app.data.local.entity.RoutineStepEntity
+import com.zenflow.app.ui.routines.CardOverflowMenu
+import com.zenflow.app.ui.routines.RoutineCard
+import com.zenflow.app.ui.routines.RoutineEditorSheet
+import com.zenflow.app.ui.routines.RoutineStepEditorSheet
+import com.zenflow.app.ui.routines.RoutinesViewModel
 import com.zenflow.app.ui.theme.*
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -41,107 +54,332 @@ private val HABIT_COLORS = listOf("#7CA378", "#C0785C", "#D4A843", "#1B4D42", "#
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun HabitsScreen(viewModel: HabitsViewModel, openRoutines: () -> Unit) {
+fun HabitsScreen(
+    viewModel: HabitsViewModel,
+    routinesVm: RoutinesViewModel,
+    openRoutines: () -> Unit = {}
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val routinesState by routinesVm.uiState.collectAsStateWithLifecycle()
+
     var editor by rememberSaveable { mutableStateOf<String?>(null) }
+    var routineEditorId by rememberSaveable { mutableStateOf<String?>(null) }
+    var stepEditorTarget by remember { mutableStateOf<Pair<String, RoutineStepEntity?>?>(null) }
+    val expandedRoutines = remember { mutableStateMapOf<String, Boolean>() }
+
     var all by rememberSaveable { mutableStateOf(false) }
     var remaining by rememberSaveable { mutableStateOf(false) }
     var tag by rememberSaveable { mutableStateOf<String?>(null) }
     val tags = state.habits.flatMap { it.entity.tags() }.distinctBy { it.lowercase() }
     val selected = tag?.takeIf { it in tags }
     val today = LocalDate.parse(state.todayIso)
-    val visible = state.habits.filter { item ->
-        (all || item in state.scheduled) && (selected == null || item.entity.tags().any { it.equals(selected, true) }) &&
+
+    val filteredHabits = state.habits.filter { item ->
+        (all || item in state.scheduled) &&
+            (selected == null || item.entity.tags().any { it.equals(selected, true) }) &&
             (!remaining || (item in state.scheduled && !item.completedToday))
-    }.groupBy { selected ?: it.entity.tags().firstOrNull() ?: "Other habits" }
+    }
+
+    val hasMultipleTagGroups = selected == null && tags.isNotEmpty() &&
+        filteredHabits.any { it.entity.tags().isNotEmpty() }
+    val grouped: Map<String, List<HabitItemUi>> = if (hasMultipleTagGroups) {
+        filteredHabits.groupBy { it.entity.tags().firstOrNull() ?: "General" }
+    } else {
+        if (filteredHabits.isEmpty()) emptyMap()
+        else mapOf((selected ?: "Habits") to filteredHabits)
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // Date & primary action pills
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(state.displayDate, style = MaterialTheme.typography.labelMedium)
-                    TextButton(onClick = openRoutines) { Text("Routine steps") }
-                }
-                Button(onClick = { editor = "" }) { Text("Add habit") }
-            }
-        }
-        if (state.habits.isNotEmpty()) {
-            item {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(all, { all = !all; remaining = false }, { Text("All habits") })
-                    FilterChip(remaining, { remaining = !remaining }, { Text("Still to do") })
-                    tags.forEach { name ->
-                        FilterChip(selected == name, { tag = if (selected == name) null else name },
-                            { Text(name) })
-                    }
-                }
-            }
-        }
-        if (visible.isEmpty()) {
-            item {
-                ZenCard(Modifier.fillMaxWidth()) {
-                    if (state.habits.isEmpty()) Text("Add your first habit to plan a daily, weekly or monthly routine.")
-                    else {
-                        Text("No habits match these filters.")
-                        TextButton(onClick = { tag = null; remaining = false; all = true }) { Text("Show all habits") }
-                    }
-                }
-            }
-        }
-        visible.forEach { (group, rows) ->
-            item { Text(group, style = MaterialTheme.typography.titleMedium) }
-            items(rows, key = { it.entity.id }) { item ->
-            val habit = item.entity
-            val due = item in state.scheduled
-            ZenCard(Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val action = if (due) Modifier.toggleable(item.completedToday, role = Role.Checkbox) {
-                        viewModel.toggleHabit(habit.id, state.todayIso)
-                    } else Modifier
-                    Row(Modifier.weight(1f).then(action).heightIn(min = 48.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        if (due) Checkbox(item.completedToday, null,
-                            colors = CheckboxDefaults.colors(checkedColor = ZenForest))
-                        Column(Modifier.padding(start = 8.dp)) {
-                            Text("${habit.icon} ${habit.name}", style = MaterialTheme.typography.titleMedium)
-                            val next = habit.nextDue(today)
-                            val status = when {
-                                !due && next != null -> "Next ${DateUtils.formatDisplayDate(next.toString()).substringBeforeLast(',')}"
-                                !due -> "Unscheduled"
-                                item.completedToday -> "Done today"
-                                else -> "Due today"
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    state.displayDate,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = ZenTextMuted
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .padding(end = 1.dp, bottom = 2.dp)
+                            .notebookShadow(cornerRadius = 24.dp, offsetX = 1.dp, offsetY = 2.dp)
+                    ) {
+                        Surface(
+                            onClick = { editor = "" },
+                            shape = RoundedCornerShape(50),
+                            color = ZenForest,
+                            border = BorderStroke(1.dp, ZenTextPrimary),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                            ) {
+                                Icon(Icons.Default.Add, null, Modifier.size(18.dp), tint = Color.White)
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    "Add habit",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
-                            Text(listOfNotNull(status, habit.reminderTime).joinToString(" · "), color = ZenTextMuted)
                         }
                     }
-                    IconButton(onClick = { editor = habit.id }) {
-                        Icon(Icons.Default.Edit, contentDescription = "Edit ${habit.name}")
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .padding(end = 1.dp, bottom = 2.dp)
+                            .notebookShadow(cornerRadius = 24.dp, offsetX = 1.dp, offsetY = 2.dp)
+                    ) {
+                        Surface(
+                            onClick = { routineEditorId = "" },
+                            shape = RoundedCornerShape(50),
+                            color = ZenTerracotta,
+                            border = BorderStroke(1.dp, ZenTextPrimary),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                            ) {
+                                Icon(Icons.Default.Add, null, Modifier.size(18.dp), tint = Color.White)
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    "New routine",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
-                    ZenDeleteButton("Delete ${habit.name}", { viewModel.deleteHabit(habit.id) })
-                }
-                val repeatLabel = when (habit.schedule.substringBefore(':')) {
-                    "weekly" -> DayOfWeek.values().filter {
-                        it.value.toString() in habit.schedule.substringAfter(':').split(',')
-                    }.joinToString(", ") { it.getDisplayName(TextStyle.SHORT, Locale.getDefault()) }
-                    "monthly" -> "Monthly · day ${habit.schedule.substringAfter(':')}"
-                    else -> "Daily"
-                }
-                val details = listOf(repeatLabel) +
-                    habit.tags() + if (item.currentStreak > 0) listOf("${item.currentStreak} in a row") else emptyList()
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(10.dp).background(parseHexColor(habit.colorHex), CircleShape))
-                    Text(details.joinToString(" · "), Modifier.padding(start = 8.dp),
-                        style = MaterialTheme.typography.labelMedium, color = ZenTextMuted)
                 }
             }
         }
+
+        // Routines section (tap any routine card to expand & check off its steps inline)
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Routines", style = MaterialTheme.typography.titleMedium)
+                if (routinesState.routines.isNotEmpty()) {
+                    Text(
+                        "Tap to show steps",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ZenTextMuted
+                    )
+                }
+            }
+        }
+
+        if (routinesState.routines.isEmpty()) {
+            item {
+                NotebookCard(Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.WbSunny, null, Modifier.size(20.dp), tint = ZenTerracotta)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "No routines yet. Tap New routine to create one and pick when it appears on Home.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = ZenTextMuted
+                        )
+                    }
+                }
+            }
+        } else {
+            items(routinesState.routines, key = { it.entity.id }) { routine ->
+                val isExpanded = expandedRoutines[routine.entity.id] ?: false
+                RoutineCard(
+                    routine = routine,
+                    expanded = isExpanded,
+                    onToggleExpand = { expandedRoutines[routine.entity.id] = !isExpanded },
+                    onToggleStep = { routinesVm.toggleStep(it, routinesState.todayIso) },
+                    onAddStep = {
+                        expandedRoutines[routine.entity.id] = true
+                        stepEditorTarget = routine.entity.id to null
+                    },
+                    onEditStep = { step -> stepEditorTarget = routine.entity.id to step },
+                    onDeleteStep = { routinesVm.deleteStep(it) },
+                    onLoadStarter = { routinesVm.loadStarterRoutine(routine.entity.id) },
+                    onEditRoutine = { routineEditorId = routine.entity.id },
+                    onDeleteRoutine = { routinesVm.deleteRoutine(routine.entity.id) }
+                )
+            }
+        }
+
+        // Habit filter chips
+        if (state.habits.isNotEmpty()) {
+            item {
+                FlowRow(
+                    modifier = Modifier.padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    FilterChip(
+                        selected = all,
+                        onClick = { all = !all; remaining = false },
+                        label = { Text("All habits") },
+                        shape = RoundedCornerShape(50)
+                    )
+                    FilterChip(
+                        selected = remaining,
+                        onClick = { remaining = !remaining },
+                        label = { Text("Still to do") },
+                        shape = RoundedCornerShape(50)
+                    )
+                    tags.forEach { name ->
+                        FilterChip(
+                            selected = selected == name,
+                            onClick = { tag = if (selected == name) null else name },
+                            label = { Text(name) },
+                            shape = RoundedCornerShape(50)
+                        )
+                    }
+                }
+            }
+        }
+
+        if (grouped.isEmpty()) {
+            item {
+                if (state.habits.isEmpty()) {
+                    Text("Habits", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(6.dp))
+                }
+                NotebookCard(Modifier.fillMaxWidth()) {
+                    if (state.habits.isEmpty()) {
+                        Text(
+                            "Add your first habit to build a daily, weekly, or monthly practice.",
+                            color = ZenTextMuted,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    } else {
+                        Text("No habits match these filters.", color = ZenTextMuted)
+                        TextButton(onClick = { tag = null; remaining = false; all = true }) {
+                            Text("Show all habits")
+                        }
+                    }
+                }
+            }
+        } else {
+            grouped.forEach { (groupTitle, rows) ->
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(groupTitle, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "${rows.count { it.completedToday }}/${rows.size} done",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ZenTextMuted
+                        )
+                    }
+                }
+                items(rows, key = { it.entity.id }) { item ->
+                    val habit = item.entity
+                    val due = item in state.scheduled
+                    val accent = parseHexColor(habit.colorHex)
+                    val next = habit.nextDue(today)
+                    val statusText = when {
+                        !due && next != null -> "Next ${DateUtils.formatDisplayDate(next.toString()).substringBeforeLast(',')}"
+                        !due -> "Unscheduled"
+                        item.completedToday -> "Done today"
+                        else -> "Due today"
+                    }
+                    val repeatLabel = when (habit.schedule.substringBefore(':')) {
+                        "weekly" -> DayOfWeek.values().filter {
+                            it.value.toString() in habit.schedule.substringAfter(':').split(',')
+                        }.joinToString(", ") { it.getDisplayName(TextStyle.SHORT, Locale.getDefault()) }
+                        "monthly" -> "Monthly · day ${habit.schedule.substringAfter(':')}"
+                        else -> "Daily"
+                    }
+                    val metaParts = buildList {
+                        add(repeatLabel)
+                        habit.reminderTime?.let { add(it) }
+                        if (item.currentStreak > 0) add("${item.currentStreak}d streak")
+                    }
+
+                    NotebookCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val rowAction = if (due) {
+                                Modifier.toggleable(item.completedToday, role = Role.Checkbox) {
+                                    viewModel.toggleHabit(habit.id, state.todayIso)
+                                }
+                            } else Modifier
+                            Row(
+                                modifier = Modifier.weight(1f).then(rowAction).heightIn(min = 48.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (due) {
+                                    Checkbox(
+                                        checked = item.completedToday,
+                                        onCheckedChange = null,
+                                        colors = CheckboxDefaults.colors(checkedColor = ZenForest)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                }
+                                Text(habit.icon, fontSize = 20.sp)
+                                Spacer(Modifier.width(8.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        habit.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        textDecoration = if (item.completedToday) TextDecoration.LineThrough else TextDecoration.None,
+                                        color = if (item.completedToday) ZenTextMuted else ZenTextPrimary,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(Modifier.height(3.dp))
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Box(Modifier.size(8.dp).background(accent, CircleShape))
+                                        Text(
+                                            statusText + " · " + metaParts.joinToString(" · "),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (item.completedToday) ZenForest else ZenTextMuted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                            CardOverflowMenu(
+                                itemLabel = habit.name,
+                                onEdit = { editor = habit.id },
+                                onDelete = { viewModel.deleteHabit(habit.id) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item { Spacer(Modifier.height(16.dp)) }
     }
 
-    }
+    // Habit editor sheet
     editor?.let { id ->
         val original = state.habits.find { it.entity.id == id }?.entity
         if (id.isEmpty() || original != null) {
@@ -157,6 +395,47 @@ fun HabitsScreen(viewModel: HabitsViewModel, openRoutines: () -> Unit) {
                     remaining = false
                 }
             }
+        }
+    }
+
+    // Routine editor sheet
+    routineEditorId?.let { id ->
+        val original = routinesState.routines.find { it.entity.id == id }?.entity
+        if (id.isEmpty() || original != null) {
+            ModalBottomSheet(
+                onDismissRequest = { routineEditorId = null },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                containerColor = ZenSurface
+            ) {
+                RoutineEditorSheet(
+                    original = original,
+                    onCancel = { routineEditorId = null },
+                    onSave = { name, icon, showAt ->
+                        routinesVm.saveRoutine(original?.id, name, icon, showAt)
+                        routineEditorId = null
+                    }
+                )
+            }
+        }
+    }
+
+    // Routine step editor sheet
+    stepEditorTarget?.let { (routineId, original) ->
+        val routineName = routinesState.routines.find { it.entity.id == routineId }?.entity?.name ?: "Routine"
+        ModalBottomSheet(
+            onDismissRequest = { stepEditorTarget = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = ZenSurface
+        ) {
+            RoutineStepEditorSheet(
+                routineName = routineName,
+                original = original,
+                onCancel = { stepEditorTarget = null },
+                onSave = { title, icon ->
+                    routinesVm.saveStep(routineId, original?.id, title, icon)
+                    stepEditorTarget = null
+                }
+            )
         }
     }
 }

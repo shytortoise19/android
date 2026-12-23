@@ -1,5 +1,6 @@
 package com.zenflow.app.data.local.dao
 
+import com.zenflow.app.data.local.entity.MoodCheckIn
 import com.zenflow.app.data.local.entity.WaterLog
 import androidx.room.Dao
 import androidx.room.Insert
@@ -11,6 +12,21 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface JournalDao {
+    @Query("SELECT * FROM mood_checkins ORDER BY dateIso DESC, enteredAtMillis DESC")
+    fun observeMoodCheckIns(): Flow<List<MoodCheckIn>>
+
+    @Query("SELECT * FROM mood_checkins")
+    suspend fun allMoodCheckIns(): List<MoodCheckIn>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveMoodCheckIn(row: MoodCheckIn)
+
+    @Query("DELETE FROM mood_checkins WHERE id = :id")
+    suspend fun deleteMoodCheckIn(id: String)
+
+    @Query("DELETE FROM mood_checkins")
+    suspend fun clearMoodCheckIns()
+
     @Query("SELECT * FROM water_log")
     fun observeWater(): Flow<List<WaterLog>>
 

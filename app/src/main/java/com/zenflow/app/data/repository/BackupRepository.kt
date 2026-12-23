@@ -48,6 +48,7 @@ class BackupRepository @Inject constructor(
 
         val goals = database.goalDao().getAllGoalsOnce()
         val todos = database.majorTodoDao().getAllTodosOnce()
+        val routineList = database.routineDao().getAllRoutinesOnce()
         val routineSteps = database.routineDao().getAllStepsOnce()
         val routineCompletions = database.routineDao().getAllCompletionsOnce()
             .groupBy { it.stepId }
@@ -61,8 +62,11 @@ class BackupRepository @Inject constructor(
         val pomodoro = database.pomodoroDao().getAllSessionsOnce()
 
         val dto = ZenFlowBackupDto(
-            schemaVersion = 5,
+            schemaVersion = 7,
             water = database.journalDao().allWater().associate { it.dateIso to it.glasses },
+            moodCheckIns = database.journalDao().allMoodCheckIns().map {
+                MoodCheckInDto(it.id, it.dateIso, it.mood, it.enteredAtMillis)
+            },
             timeBlocks = database.timeBlockDao().all().map {
                 BlockDto(it.id, it.dateIso, it.startTime, it.endTime, it.title, it.colorHex, it.completed, it.createdAtMillis)
             },
@@ -124,6 +128,23 @@ class BackupRepository @Inject constructor(
                     )
                 }
             ),
+            customRoutines = routineList.map { r ->
+                CustomRoutineBackupDto(
+                    id = r.id,
+                    name = r.name,
+                    icon = r.icon,
+                    showAtTime = r.showAtTime,
+                    sortOrder = r.sortOrder,
+                    steps = routineSteps.filter { it.period == r.id }.map {
+                        RoutineStepBackupDto(
+                            id = it.id,
+                            title = it.title,
+                            icon = it.icon,
+                            completions = routineCompletions[it.id].orEmpty()
+                        )
+                    }
+                )
+            },
             studyTopics = studyTopics.map {
                 StudyTopicBackupDto(
                     id = it.id,
@@ -202,7 +223,7 @@ class BackupRepository @Inject constructor(
         val dto = BackupFormat.validate(raw)
         val legacy = if (dto.schemaVersion < 4) " Older format. Existing time blocks and reminders will stay." else ""
         return "Replace local data with ${dto.habits.size} habits, ${dto.goals.size + dto.majorTodos.size} tasks, " +
-            "${dto.journal.size} journal entries, ${dto.water.size} water logs, ${dto.studySessions.size} study sessions, " +
+            "${dto.journal.size} journal entries, ${dto.moodCheckIns.size} mood check-ins, ${dto.water.size} water logs, ${dto.studySessions.size} study sessions, " +
             "${dto.timeBlocks.size} blocks and ${dto.reminders.size} reminders? A private recovery copy will be saved.$legacy"
     }
 
@@ -213,6 +234,14 @@ class BackupRepository @Inject constructor(
             val before = snapshot()
             BackupFormat.validate(before, allowEmpty = true)
             saveRecovery(before)
+            if (dto.schemaVersion >= 6) {
+                database.journalDao().clearMoodCheckIns()
+                dto.moodCheckIns.forEach {
+                    database.journalDao().saveMoodCheckIn(
+                        com.zenflow.app.data.local.entity.MoodCheckIn(it.id, it.dateIso, it.mood, it.enteredAtMillis)
+                    )
+                }
+            }
             if (dto.schemaVersion >= 5) {
                 database.journalDao().clearWater()
                 dto.water.forEach { (day, count) ->
@@ -235,6 +264,7 @@ class BackupRepository @Inject constructor(
             database.goalDao().deleteAllGoals()
             database.majorTodoDao().deleteAllTodos()
             database.routineDao().deleteAllSteps()
+            database.routineDao().deleteAllRoutines()
             database.studyDao().deleteAllTopics()
             database.studyDao().clearRecords()
             dto.studyRecords.forEach {
@@ -290,33 +320,70 @@ class BackupRepository @Inject constructor(
                 )
             }
 
-            dto.routines.morning.forEachIndexed { idx, step ->
-                database.routineDao().upsertStep(
-                    RoutineStepEntity(
-                        id = step.id,
-                        period = "morning",
-                        title = step.title,
-                        icon = step.icon,
-                        sortOrder = idx
+            if (dto.schemaVersion >= 7) {
+                dto.customRoutines.forEachIndexed { rIdx, r ->
+                    val safeTime = r.showAtTime?.takeIf { value ->
+                        value.length == 5 && runCatching { java.time.LocalTime.parse(value) }.isSuccess
+                    }
+                    database.routineDao().upsertRoutine(
+                        com.zenflow.app.data.local.entity.RoutineEntity(
+                            id = r.id,
+                            name = r.name,
+                            icon = r.icon,
+                            showAtTime = safeTime,
+                            sortOrder = r.sortOrder
+                        )
                     )
-                )
-                step.completions.distinct().forEach { dateIso ->
-                    database.routineDao().insertCompletion(RoutineCompletionEntity(step.id, dateIso))
+                    r.steps.forEachIndexed { idx, step ->
+                        database.routineDao().upsertStep(
+                            RoutineStepEntity(
+                                id = step.id,
+                                period = r.id,
+                                title = step.title,
+                                icon = step.icon,
+                                sortOrder = idx
+                            )
+                        )
+                        step.completions.distinct().forEach { dateIso ->
+                            database.routineDao().insertCompletion(RoutineCompletionEntity(step.id, dateIso))
+                        }
+                    }
                 }
-            }
-
-            dto.routines.night.forEachIndexed { idx, step ->
-                database.routineDao().upsertStep(
-                    RoutineStepEntity(
-                        id = step.id,
-                        period = "night",
-                        title = step.title,
-                        icon = step.icon,
-                        sortOrder = idx
+            } else {
+                database.routineDao().upsertRoutines(
+                    listOf(
+                        com.zenflow.app.data.local.entity.RoutineEntity("morning", "Morning", "☀️", null, 0),
+                        com.zenflow.app.data.local.entity.RoutineEntity("night", "Night", "🌙", null, 1)
                     )
                 )
-                step.completions.distinct().forEach { dateIso ->
-                    database.routineDao().insertCompletion(RoutineCompletionEntity(step.id, dateIso))
+                dto.routines.morning.forEachIndexed { idx, step ->
+                    database.routineDao().upsertStep(
+                        RoutineStepEntity(
+                            id = step.id,
+                            period = "morning",
+                            title = step.title,
+                            icon = step.icon,
+                            sortOrder = idx
+                        )
+                    )
+                    step.completions.distinct().forEach { dateIso ->
+                        database.routineDao().insertCompletion(RoutineCompletionEntity(step.id, dateIso))
+                    }
+                }
+
+                dto.routines.night.forEachIndexed { idx, step ->
+                    database.routineDao().upsertStep(
+                        RoutineStepEntity(
+                            id = step.id,
+                            period = "night",
+                            title = step.title,
+                            icon = step.icon,
+                            sortOrder = idx
+                        )
+                    )
+                    step.completions.distinct().forEach { dateIso ->
+                        database.routineDao().insertCompletion(RoutineCompletionEntity(step.id, dateIso))
+                    }
                 }
             }
 

@@ -32,6 +32,7 @@ import com.zenflow.app.data.local.entity.TopicNoteEntity
         HabitCompletionEntity::class,
         DailyGoalEntity::class,
         MajorTodoEntity::class,
+        com.zenflow.app.data.local.entity.RoutineEntity::class,
         RoutineStepEntity::class,
         RoutineCompletionEntity::class,
         StudyTopicEntity::class,
@@ -41,11 +42,12 @@ import com.zenflow.app.data.local.entity.TopicNoteEntity
         StudyResourceEntity::class,
         JournalEntryEntity::class,
         com.zenflow.app.data.local.entity.WaterLog::class,
+        com.zenflow.app.data.local.entity.MoodCheckIn::class,
         PomodoroSessionEntity::class,
         TimeBlockEntity::class,
         ReminderEntity::class
     ],
-    version = 7,
+    version = 9,
     exportSchema = true
 )
 abstract class ZenFlowDatabase : RoomDatabase() {

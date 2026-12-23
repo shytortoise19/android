@@ -2,36 +2,48 @@ package com.zenflow.app.ui.dashboard
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.SentimentSatisfied
+import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zenflow.app.core.util.DateUtils
 import com.zenflow.app.core.util.dueOn
 import com.zenflow.app.ui.habits.HabitsViewModel
 import com.zenflow.app.ui.pomodoro.FocusEngine
 import com.zenflow.app.ui.pomodoro.PomodoroPhase
+import com.zenflow.app.ui.routines.RoutineUi
+import com.zenflow.app.ui.routines.RoutinesViewModel
 import com.zenflow.app.ui.theme.*
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 @Composable
 fun DashboardScreen(
-    vm: DashboardViewModel, habits: HabitsViewModel, timer: FocusEngine,
+    vm: DashboardViewModel, habits: HabitsViewModel, routines: RoutinesViewModel, timer: FocusEngine,
     focus: () -> Unit, settings: () -> Unit, openHabits: () -> Unit,
     planner: () -> Unit, journal: () -> Unit
 ) {
@@ -42,9 +54,11 @@ fun DashboardScreen(
     val quote by vm.affirmation.collectAsStateWithLifecycle()
     val word by vm.word.collectAsStateWithLifecycle()
     val schedule by habits.uiState.collectAsStateWithLifecycle()
+    val routinesState by routines.uiState.collectAsStateWithLifecycle()
     val checked by vm.completions.collectAsStateWithLifecycle(emptyList())
     val todos by vm.major.collectAsStateWithLifecycle(emptyList())
     val water by vm.water.collectAsStateWithLifecycle(emptyList())
+    val moodLogs by vm.moodCheckIns.collectAsStateWithLifecycle(emptyList())
     var selected by vm.selectedDate
     val day = selected ?: page.date
     val date = LocalDate.parse(day)
@@ -55,9 +69,10 @@ fun DashboardScreen(
     val tasks = page.goals.filter { it.dateIso == day }
     val major = todos.filter { it.dueDateIso == day || (today && it.dueDateIso.isBlank()) }
     val glasses = water.firstOrNull { it.dateIso == day }?.glasses ?: 0
+    val dayMoods = moodLogs.filter { it.dateIso == day }.sortedByDescending { it.enteredAtMillis }
+    val latestMood = dayMoods.firstOrNull()
     val entry = vm.draft(day, page)
-    val mood = moodOptionFor(vm.drafts[day]?.mood ?: page.entry(day)?.mood)
-    var pickMood by rememberSaveable(day) { mutableStateOf(false) }
+    var showMoodHistory by rememberSaveable(day) { mutableStateOf(false) }
     var add by rememberSaveable(day) { mutableStateOf(false) }
     var detail by remember { mutableStateOf<String?>(null) }
 
@@ -105,7 +120,7 @@ fun DashboardScreen(
                 if (due.size > 3) TextButton(openHabits) { Text("All habits") }
             }
         }, {
-            Paper("Major to-do", Icons.Default.Checklist, ZenSurface, planner) {
+            Paper("To do", Icons.Default.Checklist, ZenSurface, planner) {
                 tasks.take(3).forEach { task -> CheckLine(task.text, task.completed) { vm.tick(task) } }
                 major.take((3 - tasks.size).coerceAtLeast(0)).forEach { task ->
                     CheckLine(task.text, task.completed) { vm.tick(task) }
@@ -113,36 +128,200 @@ fun DashboardScreen(
                 TextButton({ add = true }) { Text("+ Add task") }
             }
         })
+        if (today) {
+            val activeRoutines = routinesState.routines.filter { it.isDueOnHome(routinesState.nowMinutesOfDay) }
+            activeRoutines.forEach { routine ->
+                HomeRoutineCard(
+                    routine = routine,
+                    onToggleStep = { routines.toggleStep(it, day) },
+                    onOpenHabits = openHabits
+                )
+            }
+        }
         PairRow({
-            Paper("Mood", Icons.Default.SentimentSatisfied, PastelCoral, if (future) null else journal) {
-                if (future) Text("Check in on the day")
-                else if (mood == null) {
-                    ZEN_MOODS.chunked(2).forEach { options ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            options.forEach { option ->
-                                IconButton({ vm.save(entry.copy(mood = option.score)) },
-                                    Modifier.semantics { contentDescription = option.label }) {
-                                    Text(option.emoji, style = MaterialTheme.typography.titleLarge)
+            val latestTime = latestMood?.let { formatCheckInTime(it.enteredAtMillis) }
+            Paper(
+                title = "Mood",
+                icon = Icons.Outlined.SentimentSatisfied,
+                tint = ZenSurface,
+                iconTint = ZenTerracotta,
+                action = if (future) null else journal,
+                trailing = if (latestTime != null) {
+                    {
+                        val label = if (dayMoods.size > 1) "$latestTime (${dayMoods.size})" else latestTime
+                        Text(
+                            label,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { showMoodHistory = true }
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ZenTextMuted,
+                            maxLines = 1
+                        )
+                    }
+                } else null
+            ) {
+                if (future) {
+                    Box(
+                        Modifier.fillMaxWidth().weight(1f, fill = false).padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Check in on the day", color = ZenTextMuted, style = MaterialTheme.typography.bodyMedium)
+                    }
+                } else {
+                    Column(
+                        Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CHECK_IN_MOODS.chunked(2).forEach { row ->
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                row.forEach { option ->
+                                    val isSelected = latestMood?.mood == option.key
+                                    val desc = if (isSelected && latestTime != null) {
+                                        "${option.label}, logged at $latestTime"
+                                    } else {
+                                        option.label
+                                    }
+                                    Surface(
+                                        onClick = { vm.logMood(day, option.key) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 66.dp)
+                                            .semantics {
+                                                contentDescription = desc
+                                                this.selected = isSelected
+                                            },
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = option.tileColor,
+                                        border = if (isSelected) BorderStroke(1.5.dp, ZenTextPrimary) else null
+                                    ) {
+                                        Column(
+                                            Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Center
+                                        ) {
+                                            Text(option.emoji, fontSize = 20.sp)
+                                            Spacer(Modifier.height(2.dp))
+                                            Text(
+                                                option.label,
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                                    color = ZenTextPrimary
+                                                ),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
-                } else {
-                    Text("${mood.emoji}  ${mood.label}", style = MaterialTheme.typography.titleMedium)
-                    OutlinedButton({ pickMood = true }, Modifier.fillMaxWidth()) { Text("Change") }
                 }
             }
         }, {
-            Paper("Water", Icons.Default.LocalDrink, PastelSky) {
-                Text("$glasses / 8 glasses", style = MaterialTheme.typography.titleMedium)
-                LinearProgressIndicator(progress = { (glasses / 8f).coerceAtMost(1f) },
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), color = ZenForest)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton({ vm.water(day, -1) }, enabled = !future && glasses > 0) {
-                        Icon(Icons.Default.Remove, "Remove one glass")
+            Paper(
+                title = "Water",
+                icon = Icons.Outlined.WaterDrop,
+                tint = ZenSurface,
+                iconTint = ZenTerracotta,
+                trailing = {
+                    if (!future && glasses > 0) {
+                        IconButton(
+                            onClick = { vm.water(day, -1) },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Remove,
+                                contentDescription = "Remove one glass",
+                                modifier = Modifier.size(18.dp),
+                                tint = ZenTextMuted
+                            )
+                        }
                     }
-                    FilledTonalButton({ vm.water(day, 1) }, Modifier.weight(1f), enabled = !future,
-                        contentPadding = PaddingValues(0.dp)) { Text("+1") }
+                }
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().weight(1f, fill = false),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        Text(
+                            "$glasses",
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                fontSize = 36.sp,
+                                lineHeight = 38.sp,
+                                color = ZenTerracotta
+                            ),
+                            modifier = Modifier.alignByBaseline()
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            "/ 8 glasses",
+                            style = MaterialTheme.typography.labelMedium.copy(color = ZenTextMuted),
+                            modifier = Modifier.alignByBaseline(),
+                            maxLines = 1
+                        )
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        repeat(8) { index ->
+                            val filled = index < glasses
+                            Box(
+                                Modifier
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (filled) ZenTerracotta
+                                        else ZenTextMuted.copy(alpha = 0.28f)
+                                    )
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(end = 1.dp, bottom = 2.dp)
+                            .notebookShadow(
+                                cornerRadius = 24.dp,
+                                offsetX = 1.dp,
+                                offsetY = 2.dp,
+                                color = if (!future) ZenTextPrimary else ZenTextPrimary.copy(alpha = 0.3f)
+                            )
+                    ) {
+                        Surface(
+                            onClick = { vm.water(day, 1) },
+                            enabled = !future,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                            shape = RoundedCornerShape(50),
+                            color = if (!future) ZenTerracotta else ZenTerracotta.copy(alpha = 0.45f),
+                            border = BorderStroke(1.dp, if (!future) ZenTextPrimary else ZenTextPrimary.copy(alpha = 0.3f))
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    "+ 1",
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        color = Color.White,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                )
+                            }
+                        }
+                    }
                 }
             }
         })
@@ -151,18 +330,41 @@ fun DashboardScreen(
             Text(message, Modifier.clickable { vm.save(entry) }, color = ZenTextMuted)
         }
     }
-    if (pickMood) AlertDialog(onDismissRequest = { pickMood = false },
-        title = { Text("How are you feeling?") },
+    if (showMoodHistory) AlertDialog(
+        onDismissRequest = { showMoodHistory = false },
+        title = { Text("Mood check-ins · $day") },
         text = {
-            Column {
-                ZEN_MOODS.forEach { option ->
-                    TextButton({
-                        vm.save(entry.copy(mood = option.score))
-                        pickMood = false
-                    }, Modifier.fillMaxWidth()) { Text("${option.emoji}   ${option.label}") }
+            if (dayMoods.isEmpty()) {
+                Text("No mood check-ins logged for this day.", color = ZenTextMuted)
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    dayMoods.forEach { checkIn ->
+                        val info = checkInMoodFor(checkIn.mood)
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                formatCheckInTime(checkIn.enteredAtMillis),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = ZenTextMuted,
+                                modifier = Modifier.width(48.dp)
+                            )
+                            Text(
+                                "${info?.emoji.orEmpty()}  ${info?.label ?: checkIn.mood}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(onClick = { vm.deleteMoodCheckIn(checkIn.id) }) {
+                                Icon(Icons.Default.Close, contentDescription = "Remove check-in", tint = ZenTextMuted)
+                            }
+                        }
+                    }
                 }
             }
-        }, confirmButton = { TextButton({ pickMood = false }) { Text("Cancel") } })
+        },
+        confirmButton = { TextButton({ showMoodHistory = false }) { Text("Close") } }
+    )
     if (add) {
         var title by rememberSaveable(day) { mutableStateOf("") }
         AlertDialog(onDismissRequest = { add = false }, title = { Text("New task · $day") },
@@ -173,6 +375,80 @@ fun DashboardScreen(
     detail?.let { text ->
         AlertDialog(onDismissRequest = { detail = null }, text = { Text(text) },
             confirmButton = { TextButton({ detail = null }) { Text("Close") } })
+    }
+}
+
+@Composable
+private fun HomeRoutineCard(
+    routine: RoutineUi,
+    onToggleStep: (String) -> Unit,
+    onOpenHabits: () -> Unit
+) {
+    var expanded by rememberSaveable(routine.entity.id) { mutableStateOf(!routine.isComplete) }
+    LaunchedEffect(routine.isComplete) {
+        if (routine.isComplete) expanded = false
+    }
+    val entity = routine.entity
+    NotebookCard(
+        modifier = Modifier.fillMaxWidth(),
+        containerColor = if (routine.isComplete) PastelMint else ZenSurface
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 40.dp)
+                .clickable { expanded = !expanded },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(entity.icon, fontSize = 18.sp)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                entity.name,
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            entity.showAtTime?.let { time ->
+                Text(
+                    time,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = ZenTextMuted,
+                    modifier = Modifier.padding(end = 8.dp)
+                )
+            }
+            if (routine.steps.isNotEmpty()) {
+                Text(
+                    "${routine.completedCount}/${routine.steps.size}" + if (routine.isComplete) " ✓" else "",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (routine.isComplete) ZenForest else ZenTerracotta
+                    )
+                )
+            }
+            Icon(
+                if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                contentDescription = if (expanded) "Collapse routine" else "Expand routine",
+                modifier = Modifier.size(20.dp),
+                tint = ZenTextMuted
+            )
+        }
+        if (expanded) {
+            Spacer(Modifier.height(4.dp))
+            if (routine.steps.isEmpty()) {
+                TextButton(onClick = onOpenHabits) {
+                    Text("Add steps in Habits")
+                }
+            } else {
+                routine.steps.forEach { stepUi ->
+                    CheckLine(
+                        title = "${stepUi.step.icon}  ${stepUi.step.title}",
+                        done = stepUi.completedToday,
+                        enabled = true
+                    ) { onToggleStep(stepUi.step.id) }
+                }
+            }
+        }
     }
 }
 
@@ -201,22 +477,61 @@ private fun PairRow(left: @Composable () -> Unit, right: @Composable () -> Unit)
     }
 }
 
+private val CHECK_IN_TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm")
+
+private fun formatCheckInTime(epochMillis: Long): String =
+    Instant.ofEpochMilli(epochMillis)
+        .atZone(ZoneId.systemDefault())
+        .toLocalTime()
+        .format(CHECK_IN_TIME_FORMAT)
+
 @Composable
-private fun Paper(title: String, icon: ImageVector, tint: Color, action: (() -> Unit)? = null,
-                  body: @Composable ColumnScope.() -> Unit) {
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = tint,
-        border = BorderStroke(1.dp, ZenTextPrimary.copy(alpha = .22f))) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                .then(if (action == null) Modifier else Modifier.clickable(onClick = action)),
-                verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, null, Modifier.size(18.dp), tint = ZenForest)
-                Spacer(Modifier.width(5.dp))
-                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                if (action != null) Icon(Icons.Default.ChevronRight, null, Modifier.size(14.dp))
+private fun Paper(
+    title: String,
+    icon: ImageVector,
+    tint: Color,
+    action: (() -> Unit)? = null,
+    iconTint: Color = ZenForest,
+    trailing: (@Composable () -> Unit)? = null,
+    body: @Composable ColumnScope.() -> Unit
+) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(end = 2.dp, bottom = 3.dp)
+            .notebookShadow(cornerRadius = 18.dp, offsetX = 2.dp, offsetY = 3.dp)
+    ) {
+        Surface(
+            Modifier.fillMaxWidth().fillMaxHeight(),
+            shape = RoundedCornerShape(18.dp),
+            color = tint,
+            border = BorderStroke(1.2.dp, ZenTextPrimary)
+        ) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 42.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 42.dp)
+                            .then(if (action == null) Modifier else Modifier.clickable(onClick = action)),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(icon, null, Modifier.size(18.dp), tint = iconTint)
+                        Spacer(Modifier.width(5.dp))
+                        Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (action != null && trailing == null) {
+                            Spacer(Modifier.width(2.dp))
+                            Icon(Icons.Default.ChevronRight, null, Modifier.size(14.dp))
+                        }
+                    }
+                    trailing?.invoke()
+                }
+                body()
+                Spacer(Modifier.height(6.dp))
             }
-            body()
-            Spacer(Modifier.height(6.dp))
         }
     }
 }

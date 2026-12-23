@@ -44,8 +44,38 @@ object DatabaseModule {
             .openHelperFactory(factory)
             // Deliberately no destructive fallback: an unknown version must fail visibly
             // rather than silently deleting the user's encrypted journal data.
-            .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+            .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+            .addCallback(DEFAULT_ROUTINES_CALLBACK)
             .build()
+    }
+
+    private val DEFAULT_ROUTINES_CALLBACK = object : androidx.room.RoomDatabase.Callback() {
+        override fun onCreate(db: SupportSQLiteDatabase) {
+            seedDefaultRoutines(db)
+        }
+    }
+
+    private fun seedDefaultRoutines(db: SupportSQLiteDatabase) {
+        db.execSQL("INSERT OR IGNORE INTO routines (id, name, icon, showAtTime, sortOrder) VALUES ('morning', 'Morning', '☀️', NULL, 0)")
+        db.execSQL("INSERT OR IGNORE INTO routines (id, name, icon, showAtTime, sortOrder) VALUES ('night', 'Night', '🌙', NULL, 1)")
+    }
+
+    private val MIGRATION_8_9 = object : Migration(8, 9) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE routines (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, icon TEXT NOT NULL, showAtTime TEXT, sortOrder INTEGER NOT NULL)"
+            )
+            seedDefaultRoutines(db)
+        }
+    }
+
+    private val MIGRATION_7_8 = object : Migration(7, 8) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE mood_checkins (id TEXT NOT NULL PRIMARY KEY, dateIso TEXT NOT NULL, mood TEXT NOT NULL, enteredAtMillis INTEGER NOT NULL)"
+            )
+            db.execSQL("CREATE INDEX index_mood_checkins_dateIso ON mood_checkins(dateIso)")
+        }
     }
 
     private val MIGRATION_6_7 = object : Migration(6, 7) {

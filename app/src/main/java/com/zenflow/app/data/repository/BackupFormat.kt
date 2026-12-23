@@ -13,12 +13,14 @@ data class ZenFlowBackupDto(
     val goals: List<GoalBackupDto> = emptyList(),
     val majorTodos: List<MajorTodoBackupDto> = emptyList(),
     val routines: RoutinesBackupDto = RoutinesBackupDto(),
+    val customRoutines: List<CustomRoutineBackupDto> = emptyList(),
     val studyTopics: List<StudyTopicBackupDto> = emptyList(),
     val studyRecords: List<StudyRecordDto> = emptyList(),
     val studySessions: List<StudySessionBackupDto> = emptyList(),
     val topicNotes: List<TopicNoteBackupDto> = emptyList(),
     val studyResources: List<StudyResourceBackupDto> = emptyList(),
     val water: Map<String, Int> = emptyMap(),
+    val moodCheckIns: List<MoodCheckInDto> = emptyList(),
     val journal: List<JournalBackupDto> = emptyList(),
     val pomodoro: List<PomodoroBackupDto> = emptyList()
 )
@@ -33,6 +35,14 @@ data class ReminderDto(val id: String, val title: String, val time: String,
 
 @Serializable
 data class StudyRecordDto(val id: String, val dateIso: String, val kind: String, val topicId: String, val value: String)
+
+@Serializable
+data class MoodCheckInDto(
+    val id: String,
+    val dateIso: String,
+    val mood: String,
+    val enteredAtMillis: Long
+)
 
 @Serializable
 data class HabitBackupDto(
@@ -72,6 +82,16 @@ data class MajorTodoBackupDto(
 data class RoutinesBackupDto(
     val morning: List<RoutineStepBackupDto> = emptyList(),
     val night: List<RoutineStepBackupDto> = emptyList()
+)
+
+@Serializable
+data class CustomRoutineBackupDto(
+    val id: String,
+    val name: String,
+    val icon: String = "🌿",
+    val showAtTime: String? = null,
+    val sortOrder: Int = 0,
+    val steps: List<RoutineStepBackupDto> = emptyList()
 )
 
 @Serializable
@@ -159,21 +179,39 @@ object BackupFormat {
         encodeDefaults = true
     }
 
+    private val validCheckInMoods = setOf("energized", "stressed", "peaceful", "uneasy")
+
     fun validate(raw: String, allowEmpty: Boolean = false): ZenFlowBackupDto {
         val keys = json.parseToJsonElement(raw).jsonObject.keys
         val dto = json.decodeFromString<ZenFlowBackupDto>(raw)
-        require(dto.schemaVersion in 1..5)
+        require(dto.schemaVersion in 1..7)
         require(keys.containsAll(listOf("habits", "goals", "majorTodos", "routines", "studyTopics",
             "studySessions", "topicNotes", "studyResources", "journal", "pomodoro")))
         if (dto.schemaVersion >= 3) require("studyRecords" in keys)
         if (dto.schemaVersion >= 4) require(keys.containsAll(listOf("timeBlocks", "reminders")))
         if (dto.schemaVersion >= 5) require("water" in keys) else require(dto.water.isEmpty())
+        if (dto.schemaVersion >= 6) require("moodCheckIns" in keys) else require(dto.moodCheckIns.isEmpty())
+        if (dto.schemaVersion >= 7) require("customRoutines" in keys) else require(dto.customRoutines.isEmpty())
         dto.water.forEach { (day, count) ->
             java.time.LocalDate.parse(day)
             require(count >= 0)
         }
-        val groups = listOf(dto.water.keys.toList(), dto.habits.map { it.id }, dto.goals.map { it.id }, dto.majorTodos.map { it.id },
-            (dto.routines.morning + dto.routines.night).map { it.id }, dto.studyTopics.map { it.id },
+        dto.moodCheckIns.forEach { entry ->
+            java.time.LocalDate.parse(entry.dateIso)
+            require(entry.mood in validCheckInMoods && entry.enteredAtMillis >= 0L)
+        }
+        dto.customRoutines.forEach { routine ->
+            require(routine.name.isNotBlank())
+            routine.showAtTime?.let { java.time.LocalTime.parse(it) }
+            routine.steps.forEach { step -> step.completions.forEach { java.time.LocalDate.parse(it) } }
+        }
+        val allRoutineStepIds = if (dto.schemaVersion >= 7) {
+            dto.customRoutines.flatMap { it.steps }.map { it.id }
+        } else {
+            (dto.routines.morning + dto.routines.night).map { it.id }
+        }
+        val groups = listOf(dto.water.keys.toList(), dto.moodCheckIns.map { it.id }, dto.habits.map { it.id }, dto.goals.map { it.id }, dto.majorTodos.map { it.id },
+            dto.customRoutines.map { it.id }, allRoutineStepIds, dto.studyTopics.map { it.id },
             dto.studySessions.map { it.id }, dto.topicNotes.map { it.id }, dto.studyResources.map { it.id },
             dto.journal.map { it.id }, dto.pomodoro.map { it.id }, dto.studyRecords.map { it.id },
             dto.timeBlocks.map { it.id }, dto.reminders.map { it.id })

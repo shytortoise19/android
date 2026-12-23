@@ -115,7 +115,6 @@ fun TopicDetailScreen(
                     Text(topic.subject, style = MaterialTheme.typography.labelMedium, color = ZenTerracotta)
                 }
             }
-            StudyStatusBadge(topic.status)
             Spacer(Modifier.width(8.dp))
         }
 
@@ -207,20 +206,6 @@ private fun TopicOverviewTab(
                 }
                 Text("Created: ${topic.createdAtIso}", style = MaterialTheme.typography.labelMedium)
                 Text("Last studied: ${topic.lastStudiedIso}", style = MaterialTheme.typography.labelMedium)
-                Spacer(Modifier.height(10.dp))
-                Text("Status", style = MaterialTheme.typography.labelMedium)
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    STUDY_STATUS_OPTIONS.forEach { (key, label) ->
-                        FilterChip(
-                            selected = topic.status == key,
-                            onClick = { onStatusChange(key) },
-                            label = { Text(label) }
-                        )
-                    }
-                }
 
                 AnimatedVisibility(
                     visible = isEditing,

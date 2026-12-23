@@ -60,10 +60,19 @@ data class MajorTodoEntity(
     val createdAtIso: String
 )
 
+@Entity(tableName = "routines")
+data class RoutineEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val icon: String = "🌿",
+    val showAtTime: String? = null, // optional "HH:mm" (24-hour) — shown on Home once time is reached
+    val sortOrder: Int = 0
+)
+
 @Entity(tableName = "routine_steps")
 data class RoutineStepEntity(
     @PrimaryKey val id: String,
-    val period: String, // "morning" | "night"
+    val period: String, // routine id ("morning", "night", or custom routine id)
     val title: String,
     val icon: String,
     val sortOrder: Int = 0
@@ -235,3 +244,14 @@ data class StudyRecord(
 
 @Entity(tableName = "water_log")
 data class WaterLog(@PrimaryKey val dateIso: String, val glasses: Int)
+
+@Entity(
+    tableName = "mood_checkins",
+    indices = [Index("dateIso")]
+)
+data class MoodCheckIn(
+    @PrimaryKey val id: String,
+    val dateIso: String,
+    val mood: String, // "energized" | "stressed" | "peaceful" | "uneasy"
+    val enteredAtMillis: Long
+)

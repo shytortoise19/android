@@ -7,6 +7,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import com.zenflow.app.data.local.entity.RoutineCompletionEntity
+import com.zenflow.app.data.local.entity.RoutineEntity
 import com.zenflow.app.data.local.entity.RoutineStepEntity
 import com.zenflow.app.data.local.entity.StudyResourceEntity
 import com.zenflow.app.data.local.entity.StudySessionEntity
@@ -16,6 +17,33 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface RoutineDao {
+    @Query("SELECT * FROM routines ORDER BY sortOrder ASC, rowid ASC")
+    fun observeRoutines(): Flow<List<RoutineEntity>>
+
+    @Query("SELECT * FROM routines ORDER BY sortOrder ASC, rowid ASC")
+    suspend fun getAllRoutinesOnce(): List<RoutineEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRoutine(routine: RoutineEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRoutines(routines: List<RoutineEntity>)
+
+    @Query("DELETE FROM routines WHERE id = :id")
+    suspend fun deleteRoutineById(id: String)
+
+    @Query("DELETE FROM routines")
+    suspend fun deleteAllRoutines()
+
+    @Query("DELETE FROM routine_steps WHERE period = :period")
+    suspend fun deleteStepsForPeriod(period: String)
+
+    @Transaction
+    suspend fun deleteRoutineWithSteps(id: String) {
+        deleteStepsForPeriod(id)
+        deleteRoutineById(id)
+    }
+
     @Query("SELECT * FROM routine_steps ORDER BY sortOrder ASC, rowid ASC")
     fun observeAllSteps(): Flow<List<RoutineStepEntity>>
 
