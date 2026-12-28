@@ -59,6 +59,7 @@ fun HabitsScreen(
     openRoutines: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val activeTimers by viewModel.timers.collectAsStateWithLifecycle()
     val routinesState by routinesVm.uiState.collectAsStateWithLifecycle()
 
     var editor by rememberSaveable { mutableStateOf<String?>(null) }
@@ -96,6 +97,14 @@ fun HabitsScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        activeTimers.forEach { timer ->
+            val habit = state.habits.find { it.entity.id == timer.habitId }?.entity
+            if (habit != null) item(key = "timer-${habit.id}") {
+                OutlinedButton({ viewModel.toggleHabit(habit.id, timer.day) }, Modifier.fillMaxWidth()) {
+                    Text(habit.name + if (timer.paused == null) " · Open timer" else " · Paused")
+                }
+            }
+        }
         // Date & primary action pills
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -211,7 +220,7 @@ fun HabitsScreen(
                     routine = routine,
                     expanded = isExpanded,
                     onToggleExpand = { expandedRoutines[routine.entity.id] = !isExpanded },
-                    onToggleStep = { routinesVm.toggleStep(it, routinesState.todayIso) },
+                    onToggleStep = { viewModel.toggleHabit(it, routinesState.todayIso) },
                     onAddStep = {
                         expandedRoutines[routine.entity.id] = true
                         stepEditorTarget = routine.entity.id to null
@@ -313,6 +322,7 @@ fun HabitsScreen(
                         else -> "Daily"
                     }
                     val metaParts = buildList {
+                        if (habit.tracking != "check") add(item.logged ?: if (habit.tracking == "timer") "Timer" else habit.unit)
                         add(repeatLabel)
                         habit.reminderTime?.let { add(it) }
                         if (item.currentStreak > 0) add("${item.currentStreak}d streak")
@@ -438,8 +448,8 @@ fun HabitsScreen(
                 routineName = routineName,
                 original = original,
                 onCancel = { stepEditorTarget = null },
-                onSave = { title, icon ->
-                    routinesVm.saveStep(routineId, original?.id, title, icon)
+                onSave = { title, icon, tracking ->
+                    routinesVm.saveStep(routineId, original?.id, title, icon, tracking)
                     stepEditorTarget = null
                 }
             )
@@ -484,7 +494,8 @@ private fun HabitEditor(
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         permitted = it
     }
-    val valid = name.isNotBlank() && (mode != "weekly" || weekdays.isNotBlank()) &&
+    val tracking = rememberTracking(original)
+    val valid = tracking.valid && name.isNotBlank() && (mode != "weekly" || weekdays.isNotBlank()) &&
         (mode != "monthly" || (monthDay.toIntOrNull() ?: 0) in 1..31)
     val gaps = Arrangement.spacedBy(8.dp)
     Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
@@ -492,6 +503,7 @@ private fun HabitEditor(
         Text(if (original == null) "New habit" else "Edit habit", style = MaterialTheme.typography.headlineMedium)
         OutlinedTextField(name, { name = it.take(60) }, Modifier.fillMaxWidth(),
             label = { Text("Habit name") }, placeholder = { Text("Read for 10 minutes") }, singleLine = true)
+        TrackingFields(tracking)
         Text("Repeat", style = MaterialTheme.typography.titleMedium)
         FlowRow(horizontalArrangement = gaps) {
             listOf("daily", "weekly", "monthly").forEach { option ->
@@ -598,7 +610,7 @@ private fun HabitEditor(
                 else -> "daily"
             }
             val base = original ?: HabitEntity("habit_${UUID.randomUUID()}", name, icon, color, today.toString())
-            save(base.copy(name = name.trim(), icon = icon, colorHex = color, schedule = schedule,
+            save(tracking.applyTo(base).copy(name = name.trim(), icon = icon, colorHex = color, schedule = schedule,
                 routineTags = withDraft.joinToString("|"), reminderTime = if (reminder) time else null,
                 routineId = routineId.takeIf { it.isNotBlank() }))
         }) { Text(if (original == null) "Create habit" else "Save changes") }

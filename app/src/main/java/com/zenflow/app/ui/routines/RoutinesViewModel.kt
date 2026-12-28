@@ -1,5 +1,7 @@
 package com.zenflow.app.ui.routines
 
+import com.zenflow.app.core.util.displayAmount
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.zenflow.app.core.util.DateUtils
@@ -29,8 +31,15 @@ import kotlin.math.roundToInt
 data class RoutineStepUi(
     val habit: HabitEntity,
     val completedToday: Boolean,
-    val currentStreak: Int = 0
-)
+    val currentStreak: Int = 0,
+    val measurement: String? = null
+) {
+    val title get() = habit.name + (measurement?.let { " · $it" } ?: when (habit.tracking) {
+        "amount" -> " · ${habit.unit}"
+        "timer" -> " · timer"
+        else -> ""
+    })
+}
 
 data class RoutineUi(
     val entity: RoutineEntity,
@@ -84,6 +93,9 @@ class RoutinesViewModel @Inject constructor(
                     RoutineStepUi(
                         habit = habit,
                         completedToday = today in dates,
+                        measurement = completionsByHabit[habit.id]?.firstOrNull { it.dateIso == today }?.let { log ->
+                            log.amount?.let { "${it.displayAmount()} ${log.unit}" }
+                        },
                         currentStreak = habit.streaks(dates, todayDate).first
                     )
                 }
@@ -134,14 +146,14 @@ class RoutinesViewModel @Inject constructor(
         }
     }
 
-    fun saveStep(routineId: String, editingId: String?, title: String, icon: String) {
+    fun saveStep(routineId: String, editingId: String?, title: String, icon: String, tracking: com.zenflow.app.ui.habits.Tracking) {
         val clean = title.trim().take(60)
         if (clean.isEmpty()) return
         viewModelScope.launch {
             val allHabits = habitDao.getAllHabitsOnce()
             val existing = editingId?.let { id -> allHabits.firstOrNull { it.id == id } }
             if (existing != null) {
-                val updated = existing.copy(name = clean, icon = icon, routineId = routineId)
+                val updated = tracking.applyTo(existing).copy(name = clean, icon = icon, routineId = routineId)
                 habitDao.updateHabit(updated)
                 alerts.cancel(updated.id)
                 alerts.schedule(updated)
@@ -156,15 +168,9 @@ class RoutinesViewModel @Inject constructor(
                     routineId = routineId,
                     sortOrder = allHabits.count { it.routineId == routineId }
                 )
-                habitDao.upsertHabit(created)
+                habitDao.upsertHabit(tracking.applyTo(created))
                 alerts.schedule(created)
             }
-        }
-    }
-
-    fun toggleStep(habitId: String, dateIso: String = DateUtils.todayIso()) {
-        viewModelScope.launch {
-            habitDao.toggleCompletion(habitId, dateIso)
         }
     }
 

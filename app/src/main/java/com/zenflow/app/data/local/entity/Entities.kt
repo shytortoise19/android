@@ -20,7 +20,10 @@ data class HabitEntity(
     @androidx.room.ColumnInfo(defaultValue = "''") val routineTags: String = "",
     val reminderTime: String? = null,
     val routineId: String? = null,
-    @androidx.room.ColumnInfo(defaultValue = "0") val sortOrder: Int = 0
+    @androidx.room.ColumnInfo(defaultValue = "0") val sortOrder: Int = 0,
+    @androidx.room.ColumnInfo(defaultValue = "'check'") val tracking: String = "check",
+    @androidx.room.ColumnInfo(defaultValue = "''") val unit: String = "",
+    @androidx.room.ColumnInfo(defaultValue = "0") val target: Double = 0.0
 )
 
 @Entity(
@@ -38,7 +41,21 @@ data class HabitEntity(
 )
 data class HabitCompletionEntity(
     val habitId: String,
-    val dateIso: String
+    val dateIso: String,
+    val amount: Double? = null,
+    val unit: String? = null
+)
+
+@Entity(tableName = "habit_timers", foreignKeys = [ForeignKey(
+    entity = HabitEntity::class, parentColumns = ["id"], childColumns = ["habitId"],
+    onDelete = ForeignKey.CASCADE
+)])
+data class HabitTimer(
+    @PrimaryKey val habitId: String,
+    val day: String,
+    val duration: Long,
+    val endsAt: Long,
+    val paused: Long? = null
 )
 
 @Entity(

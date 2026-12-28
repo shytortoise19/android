@@ -1,5 +1,7 @@
 package com.zenflow.app.ui.dashboard
 
+import com.zenflow.app.core.util.displayAmount
+
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -160,10 +162,15 @@ fun DashboardScreen(
                     Column(listMod, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         due.forEach { item ->
                             val id = item.entity.id
-                            val isDone = checked.any { it.habitId == id && it.dateIso == day }
+                            val log = checked.firstOrNull { it.habitId == id && it.dateIso == day }
                             CompactCheckLine(
-                                title = item.entity.name,
-                                done = isDone,
+                                title = item.entity.name + (log?.amount?.let { " · ${it.displayAmount()} ${log.unit}" }
+                                    ?: when (item.entity.tracking) {
+                                        "timer" -> " · timer"
+                                        "amount" -> " · ${item.entity.unit}"
+                                        else -> ""
+                                    }),
+                                done = log != null,
                                 enabled = !future,
                                 leading = { HabitStickerBadge(item.entity.icon, size = 20.dp) },
                                 toggle = { habits.toggleHabit(id, day) }
@@ -218,7 +225,7 @@ fun DashboardScreen(
             activeRoutines.forEach { routine ->
                 HomeRoutineCard(
                     routine = routine,
-                    onToggleStep = { routines.toggleStep(it, day) },
+                    onToggleStep = { habits.toggleHabit(it, day) },
                     onOpenHabits = openHabits
                 )
             }
@@ -550,7 +557,7 @@ private fun HomeRoutineCard(
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     routine.steps.forEach { stepUi ->
                         CompactCheckLine(
-                            title = stepUi.habit.name,
+                            title = stepUi.title,
                             done = stepUi.completedToday,
                             enabled = true,
                             leading = { HabitStickerBadge(stepUi.habit.icon, size = 20.dp) }

@@ -19,3 +19,11 @@ Use a spare Android device or emulator with a fresh app profile. If Android repo
 2. Try the wrong password, an empty JSON object and a truncated file. Each should leave the changed note intact.
 3. Preview the valid file and cancel. Check the note. Then confirm restore and check the original note, block, habit and session. Use the private recovery copy to recover the changed note.
 4. Check that plaintext export requires a deliberate choice. Delete any unencrypted test copies when finished.
+
+## Measured habits on Android
+
+1. Upgrade from version 12 of the database using sample data. Check an old completion remains checked and a tap still toggles it.
+2. Add Run with Amount, km and an optional usual amount of 10. Use Home on three dates to save 5, 10 and 7. Check all three count and the recorder shows the right value for each date. Change one to 7.25 and clear another.
+3. Create a timed meditation routine step. Set it to 0.5 minutes for a quick test. Pause, minimize, rotate, reopen Habits and resume. Confirm completion is recorded once and study totals stay unchanged.
+4. Finish early and verify the shorter duration. Discard a new countdown and check the earlier value remains. Try restoring while paused. Restore should be blocked.
+5. Export an encrypted backup, change a unit, and verify old entries retain the original unit. Restore the backup and check measured and simple habits.

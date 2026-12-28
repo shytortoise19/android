@@ -44,9 +44,22 @@ object DatabaseModule {
             .openHelperFactory(factory)
             // Deliberately no destructive fallback: an unknown version must fail visibly
             // rather than silently deleting the user's encrypted journal data.
-            .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
+            .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
             .addCallback(DEFAULT_ROUTINES_CALLBACK)
             .build()
+    }
+
+    private val MIGRATION_12_13 = object : Migration(12, 13) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE habits ADD COLUMN tracking TEXT NOT NULL DEFAULT 'check'")
+            db.execSQL("ALTER TABLE habits ADD COLUMN unit TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE habits ADD COLUMN target REAL NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE habit_completions ADD COLUMN amount REAL")
+            db.execSQL("ALTER TABLE habit_completions ADD COLUMN unit TEXT")
+            db.execSQL("""CREATE TABLE habit_timers (habitId TEXT NOT NULL PRIMARY KEY,
+                day TEXT NOT NULL, duration INTEGER NOT NULL, endsAt INTEGER NOT NULL, paused INTEGER,
+                FOREIGN KEY(habitId) REFERENCES habits(id) ON UPDATE NO ACTION ON DELETE CASCADE)""")
+        }
     }
 
     private val MIGRATION_11_12 = object : Migration(11, 12) {

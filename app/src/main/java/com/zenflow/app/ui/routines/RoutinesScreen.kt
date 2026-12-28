@@ -21,7 +21,7 @@ import com.zenflow.app.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RoutinesScreen(viewModel: RoutinesViewModel) {
+fun RoutinesScreen(viewModel: RoutinesViewModel, habits: com.zenflow.app.ui.habits.HabitsViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val expandedIds = remember { mutableStateMapOf<String, Boolean>() }
     var routineEditorId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -93,7 +93,7 @@ fun RoutinesScreen(viewModel: RoutinesViewModel) {
                     routine = routine,
                     expanded = isExpanded,
                     onToggleExpand = { expandedIds[routine.entity.id] = !isExpanded },
-                    onToggleStep = { viewModel.toggleStep(it, state.todayIso) },
+                    onToggleStep = { habits.toggleHabit(it, state.todayIso) },
                     onAddStep = {
                         expandedIds[routine.entity.id] = true
                         stepEditorTarget = routine.entity.id to null
@@ -141,8 +141,8 @@ fun RoutinesScreen(viewModel: RoutinesViewModel) {
                 routineName = routineName,
                 original = original,
                 onCancel = { stepEditorTarget = null },
-                onSave = { title, icon ->
-                    viewModel.saveStep(routineId, original?.id, title, icon)
+                onSave = { title, icon, tracking ->
+                    viewModel.saveStep(routineId, original?.id, title, icon, tracking)
                     stepEditorTarget = null
                 }
             )

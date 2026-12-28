@@ -6,7 +6,6 @@ ZenFlow is a personal notebook for Android 8.0 and newer. Browse dates, open the
 
 Open **Study → Books** to add titles, authors, reading progress and notes. **Study → 90 Days** opens the technical mastery reader. Choose your private Mastery.json for offline access or open the original Notion page for live checklists. No Notion token is needed or stored by ZenFlow.
 
-
 ## A day in ZenFlow
 
 | Destination | What to do |
@@ -20,6 +19,20 @@ Open **Study → Books** to add titles, authors, reading progress and notes. **S
 The bottom bar opens Home, Planner, Study and Analytics. Tap the Habits heading for the full checklist or the Mood heading for Journal. The gear opens Settings. Set your bedtime under **Profile & daily rhythm**. Water is logged by date with an eight-glass reference.
 
 **Focus Session** opens the timer without starting it. Use Stop to reset immediately. For a planned session with the topic filled in, start from Study.
+
+### How much did you do?
+
+Open **Habits → Add habit → Track by**, or edit an existing habit or routine step.
+
+| Mode | Example | Tap the habit to… |
+| --- | --- | --- |
+| Check-off | Take vitamins | Check or uncheck as usual. Existing habits keep this mode. |
+| Amount | Run, measured in km | Slide to 5, 10 or 7 on different days, or type a decimal such as 7.25. The usual amount is optional. |
+| Timer | Meditate for 10 minutes | Start a countdown or enter minutes manually. Pause, resume, finish early or minimize the timer. |
+
+Any positive amount counts. One entry per habit per date keeps the actual value and unit. Saving again replaces that date’s value. Tap a measured habit to see the last seven entries, change the selected day or clear it. Use Home’s date arrows to log a past day.
+
+The timer records minutes on its start date. Reopen minimized or paused timers in Habits. Android can delay the background chime. Completed entries are included in backups. Finish or discard outstanding timers before restoring. Habit timers do not change focus sessions or study totals.
 
 ### What counts as study?
 

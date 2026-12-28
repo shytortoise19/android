@@ -115,6 +115,8 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) { block() }
+            } catch (e: com.zenflow.app.data.repository.HabitTimerInProgress) {
+                statusFlow.value = "Finish or discard active habit timers before restoring."
             } catch (e: Exception) {
                 statusFlow.value = "Backup failed. Check the file, password and available space."
             } finally {

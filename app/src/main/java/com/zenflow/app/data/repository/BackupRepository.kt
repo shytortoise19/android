@@ -43,7 +43,6 @@ class BackupRepository @Inject constructor(
         val habits = database.habitDao().getAllHabitsOnce()
         val habitCompletions = database.habitDao().getAllCompletionsOnce()
             .groupBy { it.habitId }
-            .mapValues { (_, list) -> list.map { it.dateIso } }
 
         val goals = database.goalDao().getAllGoalsOnce()
         val todos = database.majorTodoDao().getAllTodosOnce()
@@ -57,7 +56,7 @@ class BackupRepository @Inject constructor(
         val pomodoro = database.pomodoroDao().getAllSessionsOnce()
 
         val dto = ZenFlowBackupDto(
-            schemaVersion = 10,
+            schemaVersion = 11,
             books = database.bookDao().all(),
             water = database.journalDao().allWater().associate { it.dateIso to it.glasses },
             moodCheckIns = database.journalDao().allMoodCheckIns().map {
@@ -85,7 +84,12 @@ class BackupRepository @Inject constructor(
                     reminderTime = it.reminderTime,
                     routineId = it.routineId,
                     sortOrder = it.sortOrder,
-                    completions = habitCompletions[it.id].orEmpty()
+                    tracking = it.tracking, unit = it.unit, target = it.target,
+                    measurements = habitCompletions[it.id].orEmpty().mapNotNull { row ->
+                        val amount = row.amount ?: return@mapNotNull null
+                        row.dateIso to MeasurementDto(amount, requireNotNull(row.unit))
+                    }.toMap(),
+                    completions = habitCompletions[it.id].orEmpty().map { row -> row.dateIso }
                 )
             },
             goals = goals.map {
@@ -208,6 +212,7 @@ class BackupRepository @Inject constructor(
         val dto = BackupFormat.validate(rawJson)
         val oldHabits = database.habitDao().getAllHabitsOnce()
         database.withTransaction {
+            if (database.habitDao().hasTimers()) throw HabitTimerInProgress()
             val before = snapshot()
             BackupFormat.validate(before, allowEmpty = true)
             saveRecovery(before)
@@ -293,11 +298,13 @@ class BackupRepository @Inject constructor(
                         },
                         createdAt = h.createdAt,
                         routineId = h.routineId,
+                        tracking = h.tracking, unit = h.unit, target = h.target,
                         sortOrder = h.sortOrder
                     )
                 )
                 h.completions.distinct().forEach { dateIso ->
-                    database.habitDao().insertCompletion(HabitCompletionEntity(h.id, dateIso))
+                    val log = h.measurements[dateIso]
+                    database.habitDao().insertCompletion(HabitCompletionEntity(h.id, dateIso, log?.amount, log?.unit))
                 }
             }
 
@@ -469,3 +476,5 @@ class BackupRepository @Inject constructor(
         database.habitDao().getAllHabitsOnce().forEach { alerts.schedule(it) }
     }
 }
+
+class HabitTimerInProgress : IllegalStateException()

@@ -58,8 +58,15 @@ data class HabitBackupDto(
     val reminderTime: String? = null,
     val routineId: String? = null,
     val sortOrder: Int = 0,
-    val completions: List<String> = emptyList()
+    val completions: List<String> = emptyList(),
+    val tracking: String = "check",
+    val unit: String = "",
+    val target: Double = 0.0,
+    val measurements: Map<String, MeasurementDto> = emptyMap()
 )
+
+@Serializable
+data class MeasurementDto(val amount: Double, val unit: String)
 
 @Serializable
 data class GoalBackupDto(
@@ -191,7 +198,7 @@ object BackupFormat {
     fun validate(raw: String, allowEmpty: Boolean = false): ZenFlowBackupDto {
         val keys = json.parseToJsonElement(raw).jsonObject.keys
         val dto = json.decodeFromString<ZenFlowBackupDto>(raw)
-        require(dto.schemaVersion in 1..10)
+        require(dto.schemaVersion in 1..11)
         if (dto.schemaVersion >= 10) require("books" in keys) else require(dto.books.isEmpty())
         require(dto.books.all { it.valid() })
         require(keys.containsAll(listOf("habits", "goals", "majorTodos", "routines", "studyTopics",
@@ -241,6 +248,13 @@ object BackupFormat {
         }
         dto.habits.forEach { habit ->
             require(habit.name.isNotBlank())
+            require(com.zenflow.app.core.util.validTracking(habit.tracking, habit.unit, habit.target))
+            if (dto.schemaVersion < 11) require(habit.tracking == "check" && habit.measurements.isEmpty())
+            val days = habit.completions.toSet()
+            habit.measurements.forEach { (day, value) ->
+                require(day in days && value.amount in 0.001..999999.0 &&
+                    value.unit.isNotBlank() && value.unit.length <= 16)
+            }
             require(habit.schedule == "daily" ||
                 (habit.schedule.startsWith("monthly:") && habit.schedule.substringAfter(':').toIntOrNull() in 1..31) ||
                 (habit.schedule.startsWith("weekly:") && habit.schedule.substringAfter(':').split(',').all { it.toIntOrNull() in 1..7 }))

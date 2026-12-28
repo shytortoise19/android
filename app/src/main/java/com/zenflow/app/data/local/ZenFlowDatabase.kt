@@ -28,6 +28,7 @@ import com.zenflow.app.data.local.entity.TopicNoteEntity
     entities = [
         HabitEntity::class,
         HabitCompletionEntity::class,
+        com.zenflow.app.data.local.entity.HabitTimer::class,
         DailyGoalEntity::class,
         MajorTodoEntity::class,
         com.zenflow.app.data.local.entity.RoutineEntity::class,
@@ -44,7 +45,7 @@ import com.zenflow.app.data.local.entity.TopicNoteEntity
         TimeBlockEntity::class,
         ReminderEntity::class
     ],
-    version = 12,
+    version = 13,
     exportSchema = true
 )
 abstract class ZenFlowDatabase : RoomDatabase() {

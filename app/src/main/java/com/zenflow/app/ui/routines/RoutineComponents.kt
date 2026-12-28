@@ -277,7 +277,7 @@ fun RoutineCard(
                             Spacer(Modifier.width(8.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    text = habit.name,
+                                    text = stepUi.title,
                                     style = MaterialTheme.typography.bodyMedium,
                                     textDecoration = if (stepUi.completedToday) TextDecoration.LineThrough else TextDecoration.None,
                                     color = if (stepUi.completedToday) ZenTextMuted else ZenTextPrimary
@@ -415,8 +415,9 @@ fun RoutineStepEditorSheet(
     routineName: String,
     original: HabitEntity?,
     onCancel: () -> Unit,
-    onSave: (title: String, icon: String) -> Unit
+    onSave: (title: String, icon: String, tracking: com.zenflow.app.ui.habits.Tracking) -> Unit
 ) {
+    val tracking = com.zenflow.app.ui.habits.rememberTracking(original)
     var title by rememberSaveable { mutableStateOf(original?.name.orEmpty()) }
     var icon by rememberSaveable {
         mutableStateOf(habitStickerFor(original?.icon ?: HABIT_STICKERS.first().key).key)
@@ -442,6 +443,7 @@ fun RoutineStepEditorSheet(
             placeholder = { Text("Drink a glass of water") },
             singleLine = true
         )
+        com.zenflow.app.ui.habits.TrackingFields(tracking)
         Text("Sticker", style = MaterialTheme.typography.titleMedium)
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -457,8 +459,8 @@ fun RoutineStepEditorSheet(
             }
         }
         Button(
-            onClick = { onSave(title.trim(), icon) },
-            enabled = title.isNotBlank(),
+            onClick = { onSave(title.trim(), icon, tracking.snapshot()) },
+            enabled = tracking.valid && title.isNotBlank(),
             shape = RoundedCornerShape(50),
             colors = ButtonDefaults.buttonColors(containerColor = ZenForest),
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)

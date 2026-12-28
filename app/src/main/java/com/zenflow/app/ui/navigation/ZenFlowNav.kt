@@ -252,6 +252,7 @@ private fun ZenFlowNavHost(
     val routines = androidx.hilt.navigation.compose.hiltViewModel<com.zenflow.app.ui.routines.RoutinesViewModel>()
     val timer = androidx.hilt.navigation.compose.hiltViewModel<com.zenflow.app.ui.pomodoro.PomodoroViewModel>().engine
     val coach = androidx.hilt.navigation.compose.hiltViewModel<com.zenflow.app.ui.study.StudyPlanViewModel>()
+    com.zenflow.app.ui.habits.HabitRecorder(habits)
     NavHost(
         navController = navController,
         startDestination = ZenFlowRoute.DASHBOARD.route,
@@ -274,7 +275,7 @@ private fun ZenFlowNavHost(
             HabitsScreen(habits, routines, openRoutines = { onNavigate(ZenFlowRoute.ROUTINES) })
         }
         composable(ZenFlowRoute.JOURNAL.route) { com.zenflow.app.ui.dashboard.JournalScreen(notebook) }
-        composable(ZenFlowRoute.ROUTINES.route) { RoutinesScreen(routines) }
+        composable(ZenFlowRoute.ROUTINES.route) { RoutinesScreen(routines, habits) }
         composable(ZenFlowRoute.STUDY.route) {
             StudyScreen(
                 studyActions = { insights ->
