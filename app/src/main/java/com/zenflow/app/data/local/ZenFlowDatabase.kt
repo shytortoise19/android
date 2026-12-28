@@ -31,6 +31,7 @@ import com.zenflow.app.data.local.entity.TopicNoteEntity
         DailyGoalEntity::class,
         MajorTodoEntity::class,
         com.zenflow.app.data.local.entity.RoutineEntity::class,
+        com.zenflow.app.data.local.dao.Book::class,
         StudyTopicEntity::class,
         com.zenflow.app.data.local.entity.StudyRecord::class,
         StudySessionEntity::class,
@@ -43,10 +44,11 @@ import com.zenflow.app.data.local.entity.TopicNoteEntity
         TimeBlockEntity::class,
         ReminderEntity::class
     ],
-    version = 11,
+    version = 12,
     exportSchema = true
 )
 abstract class ZenFlowDatabase : RoomDatabase() {
+    abstract fun bookDao(): com.zenflow.app.data.local.dao.BookDao
     abstract fun habitDao(): HabitDao
     abstract fun goalDao(): GoalDao
     abstract fun majorTodoDao(): MajorTodoDao

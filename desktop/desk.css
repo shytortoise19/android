@@ -1,0 +1,16 @@
+*{box-sizing:border-box}body{margin:0;background:#faf5eb;color:#42352d;font:16px/1.55 system-ui}
+header,nav,.line{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #d5c9b4;padding:18px 6%;background:#fffdf8}
+strong,h1,h2,h3{font:normal 32px Georgia,serif;margin:.4em 0}
+strong{color:#405d48}header button{margin-left:auto}main{max-width:970px;margin:36px auto;padding:0 22px}
+nav{margin-bottom:28px}button,input,textarea,select{font:inherit;border:1px solid #bdb6a8;border-radius:12px;color:inherit;padding:9px 15px;background:#fffdf8}
+button{cursor:pointer;border-radius:25px}button:hover{background:#e4eae0}
+button[aria-pressed=true],#add,#save{background:#405d48;color:white}
+.line{justify-content:space-between}h1{font-size:42px}h3{font-size:23px}
+#list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:16px}
+article,dialog{border-radius:18px;border:1px solid #cfc2ae;background:#fffdf8;padding:22px;overflow-wrap:anywhere}
+article{box-shadow:0 3px #e5dccd}article p,#lesson{white-space:pre-wrap}#lesson:empty,#days:empty{display:none}
+dialog{width:min(480px,94vw);color:inherit}dialog::backdrop{background:#31281f70}
+label{display:block;margin:10px 0}input:not([type=checkbox]),textarea,select{display:block;width:100%;margin:6px 0 14px}
+input[type=checkbox]{width:20px;height:20px}textarea{min-height:120px}
+#error{color:#964529}#status,span,small{color:#635e50}

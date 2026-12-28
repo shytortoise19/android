@@ -173,6 +173,7 @@ fun StudyScreen(
             }
         }
         item { studyActions(insights) }
+        if (!insights) item { com.zenflow.app.ui.library.LibrarySection() }
         if (insights) {
 
         // Summary Metrics Card (Topics, Study Time, Sessions / Streak)

@@ -57,7 +57,8 @@ class BackupRepository @Inject constructor(
         val pomodoro = database.pomodoroDao().getAllSessionsOnce()
 
         val dto = ZenFlowBackupDto(
-            schemaVersion = 9,
+            schemaVersion = 10,
+            books = database.bookDao().all(),
             water = database.journalDao().allWater().associate { it.dateIso to it.glasses },
             moodCheckIns = database.journalDao().allMoodCheckIns().map {
                 MoodCheckInDto(it.id, it.dateIso, it.mood, it.enteredAtMillis)
@@ -198,7 +199,7 @@ class BackupRepository @Inject constructor(
     fun preview(raw: String): String {
         val dto = BackupFormat.validate(raw)
         val legacy = if (dto.schemaVersion < 4) " Older format. Existing time blocks and reminders will stay." else ""
-        return "Replace local data with ${dto.habits.size} habits, ${dto.goals.size + dto.majorTodos.size} tasks, " +
+        return "Replace local data with ${dto.books.size} books, ${dto.habits.size} habits, ${dto.goals.size + dto.majorTodos.size} tasks, " +
             "${dto.journal.size} journal entries, ${dto.moodCheckIns.size} mood check-ins, ${dto.water.size} water logs, ${dto.studySessions.size} study sessions, " +
             "${dto.timeBlocks.size} blocks and ${dto.reminders.size} reminders? A private recovery copy will be saved.$legacy"
     }
@@ -210,6 +211,10 @@ class BackupRepository @Inject constructor(
             val before = snapshot()
             BackupFormat.validate(before, allowEmpty = true)
             saveRecovery(before)
+            if (dto.schemaVersion >= 10) {
+                database.bookDao().clear()
+                dto.books.forEach { database.bookDao().save(it) }
+            }
             if (dto.schemaVersion >= 6) {
                 database.journalDao().clearMoodCheckIns()
                 dto.moodCheckIns.forEach {

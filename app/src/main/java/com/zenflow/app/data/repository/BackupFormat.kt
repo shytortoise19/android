@@ -7,6 +7,7 @@ import kotlinx.serialization.json.jsonObject
 @Serializable
 data class ZenFlowBackupDto(
     val schemaVersion: Int,
+    val books: List<com.zenflow.app.data.local.dao.Book> = emptyList(),
     val timeBlocks: List<BlockDto> = emptyList(),
     val reminders: List<ReminderDto> = emptyList(),
     val habits: List<HabitBackupDto> = emptyList(),
@@ -190,7 +191,9 @@ object BackupFormat {
     fun validate(raw: String, allowEmpty: Boolean = false): ZenFlowBackupDto {
         val keys = json.parseToJsonElement(raw).jsonObject.keys
         val dto = json.decodeFromString<ZenFlowBackupDto>(raw)
-        require(dto.schemaVersion in 1..9)
+        require(dto.schemaVersion in 1..10)
+        if (dto.schemaVersion >= 10) require("books" in keys) else require(dto.books.isEmpty())
+        require(dto.books.all { it.valid() })
         require(keys.containsAll(listOf("habits", "goals", "majorTodos", "routines", "studyTopics",
             "studySessions", "topicNotes", "studyResources", "journal", "pomodoro")))
         if (dto.schemaVersion >= 3) require("studyRecords" in keys)
@@ -216,7 +219,7 @@ object BackupFormat {
         } else {
             (dto.routines.morning + dto.routines.night).map { it.id }
         }
-        val groups = listOf(dto.water.keys.toList(), dto.moodCheckIns.map { it.id }, dto.habits.map { it.id }, dto.goals.map { it.id }, dto.majorTodos.map { it.id },
+        val groups = listOf(dto.books.map { it.id }, dto.water.keys.toList(), dto.moodCheckIns.map { it.id }, dto.habits.map { it.id }, dto.goals.map { it.id }, dto.majorTodos.map { it.id },
             dto.customRoutines.map { it.id }, allRoutineStepIds, dto.studyTopics.map { it.id },
             dto.studySessions.map { it.id }, dto.topicNotes.map { it.id }, dto.studyResources.map { it.id },
             dto.journal.map { it.id }, dto.pomodoro.map { it.id }, dto.studyRecords.map { it.id },

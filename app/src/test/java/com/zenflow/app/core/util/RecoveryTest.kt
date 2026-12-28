@@ -12,6 +12,18 @@ class RecoveryTest {
         reminders = listOf(ReminderDto("r","Maths","08:00",true,true,2L)),
         journal = listOf(JournalBackupDto("j","2026-01-01", content = "private note")))
 
+    @Test fun bookBackupAndValidation() {
+        val book = com.zenflow.app.data.local.dao.Book("one", "Reading", page = 7, pages = 20, notes = "Chapter 2")
+        val dto = ZenFlowBackupDto(10, books = listOf(book))
+        val json = BackupFormat.json
+        assertEquals(dto, BackupFormat.validate(json.encodeToString(dto)))
+        listOf(book.copy(page = 21), book.copy(page = -1), book.copy(title = " ")).forEach { bad ->
+            assertTrue(runCatching {
+                BackupFormat.validate(json.encodeToString(dto.copy(books = listOf(bad))))
+            }.isFailure)
+        }
+    }
+
     @Test fun invalidRestoreRejected() {
         val json = BackupFormat.json
         for (raw in listOf("{}", "{", json.encodeToString(ZenFlowBackupDto(4)),
