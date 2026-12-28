@@ -1,5 +1,6 @@
 package com.zenflow.app.ui.library
 
+import androidx.lifecycle.viewModelScope
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -25,27 +26,17 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.util.UUID
 
-@Composable
-fun DeskSettings(vm: DeskModel = hiltViewModel()) {
-    val paired by vm.paired.collectAsStateWithLifecycle()
-    val busy by vm.busy.collectAsStateWithLifecycle()
-    val message by vm.message.collectAsStateWithLifecycle()
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
-        if (it != null) vm.connect(it)
-    }
-    NotebookCard(Modifier.fillMaxWidth()) {
-        Text("Local PC", style = MaterialTheme.typography.titleLarge)
-        Text("Sync books, daily goals and to-dos over Wi-Fi. Only use a pairing file from your own computer.")
-        if (paired) {
-            Button({ vm.connect() }, enabled = !busy) { Text(if (busy) "Syncing…" else "Sync now") }
-            TextButton(vm::forget, enabled = !busy) { Text("Forget PC") }
-        } else OutlinedButton({ picker.launch(arrayOf("*/*")) }, enabled = !busy) { Text("Load pairing file") }
-        if (message.isNotBlank()) Text(message)
-    }
+@dagger.hilt.android.lifecycle.HiltViewModel
+class ShelfModel @javax.inject.Inject constructor(db: com.zenflow.app.data.local.ZenFlowDatabase) :
+    androidx.lifecycle.ViewModel() {
+    private val dao = db.bookDao()
+    val books = dao.observe()
+    fun save(book: Book) { if (book.valid()) viewModelScope.launch { dao.save(book) } }
+    fun remove(id: String) { viewModelScope.launch { dao.remove(id) } }
 }
 
 @Composable
-fun LibrarySection(vm: DeskModel = hiltViewModel()) {
+fun LibrarySection(vm: ShelfModel = hiltViewModel()) {
     var section by rememberSaveable { mutableStateOf("") }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton({ section = "Books" }, Modifier.weight(1f)) { Text("Books") }
@@ -66,7 +57,7 @@ fun LibrarySection(vm: DeskModel = hiltViewModel()) {
 }
 
 @Composable
-private fun Shelf(vm: DeskModel) {
+private fun Shelf(vm: ShelfModel) {
     val books by vm.books.collectAsStateWithLifecycle(emptyList())
     var edit by remember { mutableStateOf<Book?>(null) }
     Button({ edit = Book(UUID.randomUUID().toString(), "") }) { Text("Add book") }

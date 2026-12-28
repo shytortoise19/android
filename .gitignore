@@ -44,9 +44,5 @@ captures/
 .DS_Store
 Thumbs.db
 
-# Local desktop data and private reading plans
-.zenflow-desk/
-pair.json
+# Private reading plan
 Mastery.json
-desktop/.venv/
-__pycache__/

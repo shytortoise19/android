@@ -45,7 +45,6 @@ data class HabitCompletionEntity(
     tableName = "daily_goals",
     indices = [Index("dateIso")]
 )
-@kotlinx.serialization.Serializable
 data class DailyGoalEntity(
     @PrimaryKey val id: String,
     val dateIso: String,
@@ -58,7 +57,6 @@ data class DailyGoalEntity(
 )
 
 @Entity(tableName = "major_todos")
-@kotlinx.serialization.Serializable
 data class MajorTodoEntity(
     @PrimaryKey val id: String,
     val text: String,
