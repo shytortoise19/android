@@ -292,6 +292,7 @@ fun SettingsScreen(
 
         // 4. Backup & restore
         item { BackupControls(viewModel) }
+        item { com.zenflow.app.ui.library.DeskSettings() }
 
         item { Spacer(Modifier.height(16.dp)) }
     }

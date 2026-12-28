@@ -2,10 +2,11 @@
 
 ZenFlow is a personal notebook for Android 8.0 and newer. Browse dates, open the focus timer and check off habits on one page. Near bedtime, Home offers an evening reflection.
 
-## Books and the 90-day plan
+## Books, local PC and the 90-day plan
 
 Open **Study → Books** to add titles, authors, reading progress and notes. **Study → 90 Days** opens the technical mastery reader. Choose your private Mastery.json for offline access or open the original Notion page for live checklists. No Notion token is needed or stored by ZenFlow.
 
+[Start the PC server and pair Android](desktop/README.md). In **Settings → Local PC**, load the private pairing file and tap **Sync now**. Books, daily goals and major to-dos sync both ways on demand. The PC editor works on the PC itself. Other app records stay on Android. Use one phone and one PC.
 
 ## A day in ZenFlow
 

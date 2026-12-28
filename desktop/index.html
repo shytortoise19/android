@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZenFlow · Local desk</title><link rel="stylesheet" href="desk.css"><script src="desk.js" defer></script></head>
+<body><header><strong>❧ ZenFlow</strong><span>Local desk</span><button id="refresh">Refresh from PC</button></header>
+<main><nav><button data-kind="goals">Daily goals</button><button data-kind="todos">To-dos</button><button data-kind="books">Books</button><button data-kind="plan">90 Days</button></nav>
+<div class="line"><h1 id="heading">Daily goals</h1><button id="add">+ Add</button></div>
+<p id="status" role="status">Opening your notebook…</p>
+<section id="list"></section>
+<section id="plan" hidden><p>Choose Mastery.json to read the plan privately in this browser.</p><input id="file" type="file" accept=".json">
+<select id="days" aria-label="Select lesson"></select><article id="lesson"></article></section>
+<dialog><form id="editor"><h2 id="title"></h2><div id="fields"></div><p id="error" role="alert"></p>
+<div class="line"><button type="button" id="cancel">Cancel</button><button id="save">Save on PC</button></div></form></dialog>
+</main></body></html>
