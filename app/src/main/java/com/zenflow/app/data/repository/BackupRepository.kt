@@ -56,7 +56,9 @@ class BackupRepository @Inject constructor(
         val pomodoro = database.pomodoroDao().getAllSessionsOnce()
 
         val dto = ZenFlowBackupDto(
-            schemaVersion = 11,
+            schemaVersion = 12,
+            lists = database.notebookDao().allLists(),
+            money = database.notebookDao().allEntries(),
             books = database.bookDao().all(),
             water = database.journalDao().allWater().associate { it.dateIso to it.glasses },
             moodCheckIns = database.journalDao().allMoodCheckIns().map {
@@ -110,6 +112,7 @@ class BackupRepository @Inject constructor(
                     priority = it.priority,
                     dueDate = it.dueDateIso,
                     category = it.category,
+                    status = it.status,
                     completed = it.completed,
                     createdAt = it.createdAtIso,
                     note = it.note,
@@ -203,7 +206,7 @@ class BackupRepository @Inject constructor(
     fun preview(raw: String): String {
         val dto = BackupFormat.validate(raw)
         val legacy = if (dto.schemaVersion < 4) " Older format. Existing time blocks and reminders will stay." else ""
-        return "Replace local data with ${dto.books.size} books, ${dto.habits.size} habits, ${dto.goals.size + dto.majorTodos.size} tasks, " +
+        return "Replace local data with ${dto.money.size} financial entries, ${dto.lists.size} lists, ${dto.books.size} books, ${dto.habits.size} habits, ${dto.goals.size + dto.majorTodos.size} tasks, " +
             "${dto.journal.size} journal entries, ${dto.moodCheckIns.size} mood check-ins, ${dto.water.size} water logs, ${dto.studySessions.size} study sessions, " +
             "${dto.timeBlocks.size} blocks and ${dto.reminders.size} reminders? A private recovery copy will be saved.$legacy"
     }
@@ -216,6 +219,16 @@ class BackupRepository @Inject constructor(
             val before = snapshot()
             BackupFormat.validate(before, allowEmpty = true)
             saveRecovery(before)
+            val notebook = database.notebookDao()
+            if (dto.schemaVersion >= 12) {
+                notebook.clearMoney()
+                notebook.clearLists()
+                dto.money.forEach { notebook.save(it) }
+                dto.lists.forEach { notebook.addList(it) }
+            }
+            dto.majorTodos.map { it.category }.filter { it.isNotBlank() }.distinct().forEach {
+                notebook.addList(com.zenflow.app.data.local.dao.NamedList(it))
+            }
             if (dto.schemaVersion >= 10) {
                 database.bookDao().clear()
                 dto.books.forEach { database.bookDao().save(it) }
@@ -373,6 +386,7 @@ class BackupRepository @Inject constructor(
                         priority = t.priority,
                         dueDateIso = t.dueDate,
                         category = t.category,
+                        status = t.status,
                         completed = t.completed,
                         createdAtIso = t.createdAt,
                         note = t.note,

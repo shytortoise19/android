@@ -107,6 +107,11 @@ fun PlannerTaskCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                task.todo?.let { todo ->
+                    val details = listOf(todo.category, if (task.done) "" else todo.status)
+                        .filter { it.isNotBlank() }.joinToString(" · ")
+                    if (details.isNotEmpty()) Text(details, style = MaterialTheme.typography.labelMedium, color = ZenTextMuted)
+                }
                 if (task.note.isNotBlank()) {
                     Spacer(Modifier.height(2.dp))
                     Row(verticalAlignment = Alignment.Top) {

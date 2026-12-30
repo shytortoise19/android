@@ -7,6 +7,8 @@ import kotlinx.serialization.json.jsonObject
 @Serializable
 data class ZenFlowBackupDto(
     val schemaVersion: Int,
+    val lists: List<com.zenflow.app.data.local.dao.NamedList> = emptyList(),
+    val money: List<com.zenflow.app.data.local.dao.MoneyEntry> = emptyList(),
     val books: List<com.zenflow.app.data.local.dao.Book> = emptyList(),
     val timeBlocks: List<BlockDto> = emptyList(),
     val reminders: List<ReminderDto> = emptyList(),
@@ -89,7 +91,8 @@ data class MajorTodoBackupDto(
     val completed: Boolean = false,
     val createdAt: String = "",
     val note: String = "",
-    val schedule: String = "once"
+    val schedule: String = "once",
+    val status: String = ""
 )
 
 @Serializable
@@ -198,7 +201,11 @@ object BackupFormat {
     fun validate(raw: String, allowEmpty: Boolean = false): ZenFlowBackupDto {
         val keys = json.parseToJsonElement(raw).jsonObject.keys
         val dto = json.decodeFromString<ZenFlowBackupDto>(raw)
-        require(dto.schemaVersion in 1..11)
+        require(dto.schemaVersion in 1..12)
+        if (dto.schemaVersion >= 12) require(keys.containsAll(listOf("lists", "money")))
+        else require(dto.lists.isEmpty() && dto.money.isEmpty())
+        require(dto.money.all { it.valid() })
+        require(dto.lists.all { it.name.isNotBlank() })
         if (dto.schemaVersion >= 10) require("books" in keys) else require(dto.books.isEmpty())
         require(dto.books.all { it.valid() })
         require(keys.containsAll(listOf("habits", "goals", "majorTodos", "routines", "studyTopics",
@@ -226,7 +233,7 @@ object BackupFormat {
         } else {
             (dto.routines.morning + dto.routines.night).map { it.id }
         }
-        val groups = listOf(dto.books.map { it.id }, dto.water.keys.toList(), dto.moodCheckIns.map { it.id }, dto.habits.map { it.id }, dto.goals.map { it.id }, dto.majorTodos.map { it.id },
+        val groups = listOf(dto.lists.map { it.name }, dto.money.map { it.id }, dto.books.map { it.id }, dto.water.keys.toList(), dto.moodCheckIns.map { it.id }, dto.habits.map { it.id }, dto.goals.map { it.id }, dto.majorTodos.map { it.id },
             dto.customRoutines.map { it.id }, allRoutineStepIds, dto.studyTopics.map { it.id },
             dto.studySessions.map { it.id }, dto.topicNotes.map { it.id }, dto.studyResources.map { it.id },
             dto.journal.map { it.id }, dto.pomodoro.map { it.id }, dto.studyRecords.map { it.id },

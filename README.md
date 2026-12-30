@@ -16,9 +16,15 @@ Open **Study → Books** to add titles, authors, reading progress and notes. **S
 | Habits | Set daily, weekly or monthly repeats, routine tags and optional reminders. Use **All habits** to include habits due on other days. **Routine steps** opens ordered routines. |
 | Journal | Write a dated reflection and check the save status. Near bedtime, use **End-of-day reset** to record a win and tomorrow’s first priority. |
 
-The bottom bar opens Home, Planner, Study and Analytics. Tap the Habits heading for the full checklist or the Mood heading for Journal. The gear opens Settings. Set your bedtime under **Profile & daily rhythm**. Water is logged by date with an eight-glass reference.
+The bottom bar opens Home, Planner, Study, Analytics and Finance. Tap the Habits heading for the full checklist or the Mood heading for Journal. The gear opens Settings. Set your bedtime under **Profile & daily rhythm**. Water is logged by date with an eight-glass reference.
 
 **Focus Session** opens the timer without starting it. Use Stop to reset immediately. For a planned session with the topic filled in, start from Study.
+
+### Lists and money
+
+Open **Planner → Lists**. Inbox contains uncategorized to-dos. Make a tab for each shopping list or course. Use **Paste a list** for one item per line. Tap an item to move it, set a status or add a deadline. Removing a list moves its items to Inbox. Undated named items stay off Home. Items with deadlines also show up on the due date.
+
+**Finance** records income and expenses locally. Pick a category, date and currency. Tap a transaction to edit or delete it. Net is income minus expenses for the displayed month, calculated separately for each currency. No bank access or exchange rates are involved.
 
 ### How much did you do?
 
@@ -46,7 +52,7 @@ The local database uses SQLCipher. Settings also offers a PIN and biometric unlo
 2. To restore, finish or stop any active timer. Enter the password and choose **Preview backup**. Leave the password blank for readable JSON. The file limit is 32 MiB.
 3. Check the preview before confirming. **Restore replaces local records.** Use **Preview previous local copy** to inspect the device’s recovery copy after a restore.
 
-**Export readable JSON exposes journal entries and other personal data in plain text.** Keep these files private.
+**Export readable JSON exposes financial records, journal entries and other personal data in plain text.** Keep these files private.
 
 ## Build and test
 

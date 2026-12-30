@@ -47,7 +47,7 @@ private val BLOCK_COLORS = listOf("#1B4D42", "#C0785C", "#D4A843", "#7CA378", "#
 @Composable
 fun DailyPlannerScreen(viewModel: DailyPlannerViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    var upcoming by rememberSaveable { mutableStateOf(false) }
+    var section by rememberSaveable { mutableStateOf(0) }
 
     Column(Modifier.fillMaxSize()) {
         // Full-width pill segmented control matching Study
@@ -62,8 +62,8 @@ fun DailyPlannerScreen(viewModel: DailyPlannerViewModel = hiltViewModel()) {
                     modifier = Modifier.fillMaxWidth().padding(4.dp).selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    listOf(false to "Today", true to "All & Upcoming").forEach { (isUpcoming, label) ->
-                        val active = upcoming == isUpcoming
+                    listOf("Today", "Upcoming", "Lists").forEachIndexed { index, label ->
+                        val active = section == index
                         Box(
                             modifier = Modifier
                                 .weight(1f)
@@ -73,7 +73,7 @@ fun DailyPlannerScreen(viewModel: DailyPlannerViewModel = hiltViewModel()) {
                                 .selectable(
                                     selected = active,
                                     role = Role.Tab,
-                                    onClick = { upcoming = isUpcoming }
+                                    onClick = { section = index }
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
@@ -90,8 +90,11 @@ fun DailyPlannerScreen(viewModel: DailyPlannerViewModel = hiltViewModel()) {
                 }
             }
         }
-        if (upcoming) MajorTodoScreen()
-        else TodayPlanner(viewModel, state)
+        when (section) {
+            1 -> MajorTodoScreen()
+            2 -> com.zenflow.app.ui.notebook.ListsScreen()
+            else -> TodayPlanner(viewModel, state)
+        }
     }
 }
 

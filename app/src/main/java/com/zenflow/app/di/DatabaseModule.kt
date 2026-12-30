@@ -44,9 +44,20 @@ object DatabaseModule {
             .openHelperFactory(factory)
             // Deliberately no destructive fallback: an unknown version must fail visibly
             // rather than silently deleting the user's encrypted journal data.
-            .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
+            .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
             .addCallback(DEFAULT_ROUTINES_CALLBACK)
             .build()
+    }
+
+    private val MIGRATION_13_14 = object : Migration(13, 14) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE major_todos ADD COLUMN status TEXT NOT NULL DEFAULT ''")
+            db.execSQL("CREATE TABLE named_lists (name TEXT NOT NULL PRIMARY KEY)")
+            db.execSQL("INSERT OR IGNORE INTO named_lists SELECT DISTINCT category FROM major_todos WHERE trim(category) <> ''")
+            db.execSQL("""CREATE TABLE money_entries (id TEXT NOT NULL PRIMARY KEY,
+                day TEXT NOT NULL, amount TEXT NOT NULL, currency TEXT NOT NULL,
+                income INTEGER NOT NULL, category TEXT NOT NULL, note TEXT NOT NULL)""")
+        }
     }
 
     private val MIGRATION_12_13 = object : Migration(12, 13) {

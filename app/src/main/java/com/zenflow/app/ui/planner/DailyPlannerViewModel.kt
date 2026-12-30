@@ -246,6 +246,7 @@ class DailyPlannerViewModel @Inject constructor(
                             priority = draft.priority,
                             dueDateIso = draft.deadlineIso.orEmpty(),
                             category = old?.todo?.category.orEmpty(),
+                            status = old?.todo?.status.orEmpty(),
                             completed = old?.done ?: false,
                             createdAtIso = old?.todo?.createdAtIso ?: DateUtils.todayIso(),
                             note = draft.note,

@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import com.zenflow.app.ui.theme.ZenTextPrimary
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Dashboard
@@ -85,6 +86,7 @@ enum class ZenFlowRoute(
     JOURNAL("journal", "Journal", Icons.Default.Star),
     STUDY("study", "Study Tracker", Icons.Default.School, shortLabel = "Study"),
     ROUTINES("routines", "Routines", Icons.Default.WbSunny),
+    FINANCE("finance", "Finance", Icons.Default.AccountBalanceWallet),
     ANALYTICS("analytics", "Analytics", Icons.Default.Analytics),
     SETTINGS("settings", "Settings", Icons.Default.Settings),
     POMODORO("pomodoro", "Focus Timer", Icons.Default.Timer)
@@ -94,7 +96,8 @@ private val BOTTOM_BAR_ROUTES = listOf(
     ZenFlowRoute.DASHBOARD,
     ZenFlowRoute.PLANNER,
     ZenFlowRoute.STUDY,
-    ZenFlowRoute.ANALYTICS
+    ZenFlowRoute.ANALYTICS,
+    ZenFlowRoute.FINANCE
 )
 
 private const val TOPIC_DETAIL_ROUTE = "topic_detail/{topicId}"
@@ -294,6 +297,7 @@ private fun ZenFlowNavHost(
             TopicDetailScreen(onBack = { navController.popBackStack() })
         }
         composable(ZenFlowRoute.POMODORO.route) { PomodoroScreen(timer) }
+        composable(ZenFlowRoute.FINANCE.route) { com.zenflow.app.ui.notebook.FinanceScreen() }
         composable(ZenFlowRoute.ANALYTICS.route) { AnalyticsScreen() }
         composable(ZenFlowRoute.SETTINGS.route) {
             SettingsScreen(onLockNow = onLockNow)

@@ -79,7 +79,7 @@ fun DashboardScreen(
     val tasks = page.goals.filter { it.dateIso == day }
     val major = todos.filter {
         it.dueDateIso == day ||
-            (today && it.dueDateIso.isBlank()) ||
+            (today && it.dueDateIso.isBlank() && it.category.isBlank()) ||
             taskDueOn(it.schedule, date)
     }
     val homeTodos = buildList {

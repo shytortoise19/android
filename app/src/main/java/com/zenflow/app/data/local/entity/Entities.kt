@@ -83,7 +83,8 @@ data class MajorTodoEntity(
     val completed: Boolean,
     val createdAtIso: String,
     @androidx.room.ColumnInfo(defaultValue = "''") val note: String = "",
-    @androidx.room.ColumnInfo(defaultValue = "'once'") val schedule: String = "once"
+    @androidx.room.ColumnInfo(defaultValue = "'once'") val schedule: String = "once",
+    @androidx.room.ColumnInfo(defaultValue = "''") val status: String = ""
 )
 
 @Entity(tableName = "routines")

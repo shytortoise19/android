@@ -43,12 +43,15 @@ import com.zenflow.app.data.local.entity.TopicNoteEntity
         com.zenflow.app.data.local.entity.MoodCheckIn::class,
         PomodoroSessionEntity::class,
         TimeBlockEntity::class,
+        com.zenflow.app.data.local.dao.NamedList::class,
+        com.zenflow.app.data.local.dao.MoneyEntry::class,
         ReminderEntity::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = true
 )
 abstract class ZenFlowDatabase : RoomDatabase() {
+    abstract fun notebookDao(): com.zenflow.app.data.local.dao.NotebookDao
     abstract fun bookDao(): com.zenflow.app.data.local.dao.BookDao
     abstract fun habitDao(): HabitDao
     abstract fun goalDao(): GoalDao
